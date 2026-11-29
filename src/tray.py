@@ -33,38 +33,38 @@ class TrayManager:
         icon_img = self.icon_gorseli_uret()
 
         menu = pystray.Menu(
-            pystray.MenuItem("✍️ Not Pedi Göster/Gizle (F8)", lambda icon, item: self.app.root.after(0, self.app.toggle_yazma_modu), default=True),
-            pystray.MenuItem("⛶ Tam Ekran / Mini Pad (F9)", lambda icon, item: self.app.root.after(0, self.app.toggle_tam_ekran)),
-            pystray.MenuItem("↶ Son Çizimi Geri Al", lambda icon, item: self.app.root.after(0, self.app.geri_al)),
+            pystray.MenuItem("✍️ Not Pedi Göster/Gizle (Ctrl+Alt+N)", lambda icon, item: self.app.run_on_ui(self.app.toggle_yazma_modu), default=True),
+            pystray.MenuItem("⛶ Tam Ekran / Mini Pad (Ctrl+Alt+M)", lambda icon, item: self.app.run_on_ui(self.app.toggle_tam_ekran)),
+            pystray.MenuItem("↶ Son Çizimi Geri Al", lambda icon, item: self.app.run_on_ui(self.app.geri_al)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("🎯 Aktarım Hedefi", pystray.Menu(
-                pystray.MenuItem("🎯 Hem Ekran Hem TXT (Çift)", lambda icon, item: self.app.root.after(0, lambda: self.app.cikis_hedefi_degistir("cift")), checked=lambda item: self.app.cikis_hedefi == "cift", radio=True),
-                pystray.MenuItem("🖥️ Sadece Ekran (İmlece Yaz)", lambda icon, item: self.app.root.after(0, lambda: self.app.cikis_hedefi_degistir("ekran")), checked=lambda item: self.app.cikis_hedefi == "ekran", radio=True),
-                pystray.MenuItem("📝 Sadece TXT (Sessiz Defter)", lambda icon, item: self.app.root.after(0, lambda: self.app.cikis_hedefi_degistir("txt")), checked=lambda item: self.app.cikis_hedefi == "txt", radio=True),
+                pystray.MenuItem("🎯 Hem Ekran Hem TXT (Çift)", lambda icon, item: self.app.run_on_ui(lambda: self.app.cikis_hedefi_degistir("cift")), checked=lambda item: self.app.cikis_hedefi == "cift", radio=True),
+                pystray.MenuItem("🖥️ Sadece Ekran (İmlece Yaz)", lambda icon, item: self.app.run_on_ui(lambda: self.app.cikis_hedefi_degistir("ekran")), checked=lambda item: self.app.cikis_hedefi == "ekran", radio=True),
+                pystray.MenuItem("📝 Sadece TXT (Sessiz Defter)", lambda icon, item: self.app.run_on_ui(lambda: self.app.cikis_hedefi_degistir("txt")), checked=lambda item: self.app.cikis_hedefi == "txt", radio=True),
             )),
             pystray.MenuItem("⏱️ Yazma Bekleme Süresi", pystray.Menu(
-                pystray.MenuItem("🐇 Hızlı (1.5 sn)", lambda icon, item: self.app.root.after(0, lambda: self.app.bekleme_suresi_ayarla(1.5)), checked=lambda item: abs(self.app.bekleme_suresi - 1.5) < 0.1, radio=True),
-                pystray.MenuItem("⚖️ Normal (2.5 sn)", lambda icon, item: self.app.root.after(0, lambda: self.app.bekleme_suresi_ayarla(2.5)), checked=lambda item: abs(self.app.bekleme_suresi - 2.5) < 0.1, radio=True),
-                pystray.MenuItem("🐢 Rahat (3.5 sn - Önerilen)", lambda icon, item: self.app.root.after(0, lambda: self.app.bekleme_suresi_ayarla(3.5)), checked=lambda item: abs(self.app.bekleme_suresi - 3.5) < 0.1, radio=True),
-                pystray.MenuItem("🛋️ Çok Rahat (5.0 sn)", lambda icon, item: self.app.root.after(0, lambda: self.app.bekleme_suresi_ayarla(5.0)), checked=lambda item: abs(self.app.bekleme_suresi - 5.0) < 0.1, radio=True),
-                pystray.MenuItem("✋ Manuel (Sadece [↵ Gönder] ile)", lambda icon, item: self.app.root.after(0, lambda: self.app.bekleme_suresi_ayarla(0.0)), checked=lambda item: self.app.bekleme_suresi <= 0.05, radio=True),
+                pystray.MenuItem("🐇 Hızlı (1.5 sn)", lambda icon, item: self.app.run_on_ui(lambda: self.app.bekleme_suresi_ayarla(1.5)), checked=lambda item: abs(self.app.bekleme_suresi - 1.5) < 0.1, radio=True),
+                pystray.MenuItem("⚖️ Normal (2.5 sn)", lambda icon, item: self.app.run_on_ui(lambda: self.app.bekleme_suresi_ayarla(2.5)), checked=lambda item: abs(self.app.bekleme_suresi - 2.5) < 0.1, radio=True),
+                pystray.MenuItem("🐢 Rahat (3.5 sn - Önerilen)", lambda icon, item: self.app.run_on_ui(lambda: self.app.bekleme_suresi_ayarla(3.5)), checked=lambda item: abs(self.app.bekleme_suresi - 3.5) < 0.1, radio=True),
+                pystray.MenuItem("🛋️ Çok Rahat (5.0 sn)", lambda icon, item: self.app.run_on_ui(lambda: self.app.bekleme_suresi_ayarla(5.0)), checked=lambda item: abs(self.app.bekleme_suresi - 5.0) < 0.1, radio=True),
+                pystray.MenuItem("✋ Manuel (Sadece [↵ Gönder] ile)", lambda icon, item: self.app.run_on_ui(lambda: self.app.bekleme_suresi_ayarla(0.0)), checked=lambda item: self.app.bekleme_suresi <= 0.05, radio=True),
             )),
-            pystray.MenuItem("✍️ Gezinme Jestleri (Enter ↵ / Tab ⇥)", lambda icon, item: self.app.root.after(0, self.app.toggle_navigasyon_jestleri), checked=lambda item: getattr(self.app.config, 'navigasyon_jestleri_aktif', False)),
+            pystray.MenuItem("✍️ Gezinme Jestleri (Enter ↵ / Tab ⇥)", lambda icon, item: self.app.run_on_ui(self.app.toggle_navigasyon_jestleri), checked=lambda item: getattr(self.app.config, 'navigasyon_jestleri_aktif', False)),
             pystray.MenuItem("📁 Aktif Defter", pystray.Menu(
-                pystray.MenuItem("📝 Genel", lambda icon, item: self.app.root.after(0, lambda: self.app.defter_sec(0)), checked=lambda item: self.app.storage.aktif_defter_index == 0, radio=True),
-                pystray.MenuItem("📘 Ders Notları", lambda icon, item: self.app.root.after(0, lambda: self.app.defter_sec(1)), checked=lambda item: self.app.storage.aktif_defter_index == 1, radio=True),
-                pystray.MenuItem("✅ Yapılacaklar", lambda icon, item: self.app.root.after(0, lambda: self.app.defter_sec(2)), checked=lambda item: self.app.storage.aktif_defter_index == 2, radio=True),
-                pystray.MenuItem("💡 Fikirler", lambda icon, item: self.app.root.after(0, lambda: self.app.defter_sec(3)), checked=lambda item: self.app.storage.aktif_defter_index == 3, radio=True),
+                pystray.MenuItem("📝 Genel", lambda icon, item: self.app.run_on_ui(lambda: self.app.defter_sec(0)), checked=lambda item: self.app.storage.aktif_defter_index == 0, radio=True),
+                pystray.MenuItem("📘 Ders Notları", lambda icon, item: self.app.run_on_ui(lambda: self.app.defter_sec(1)), checked=lambda item: self.app.storage.aktif_defter_index == 1, radio=True),
+                pystray.MenuItem("✅ Yapılacaklar", lambda icon, item: self.app.run_on_ui(lambda: self.app.defter_sec(2)), checked=lambda item: self.app.storage.aktif_defter_index == 2, radio=True),
+                pystray.MenuItem("💡 Fikirler", lambda icon, item: self.app.run_on_ui(lambda: self.app.defter_sec(3)), checked=lambda item: self.app.storage.aktif_defter_index == 3, radio=True),
             )),
-            pystray.MenuItem("📂 Bu Defteri Aç (.txt)", lambda icon, item: self.app.root.after(0, self.app.storage.notlar_dosyasini_ac)),
-            pystray.MenuItem("📁 Defterler Klasörünü Aç", lambda icon, item: self.app.root.after(0, self.app.storage.defterler_klasorunu_ac)),
+            pystray.MenuItem("📂 Bu Defteri Aç (.txt)", lambda icon, item: self.app.run_on_ui(self.app.storage.notlar_dosyasini_ac)),
+            pystray.MenuItem("📁 Defterler Klasörünü Aç", lambda icon, item: self.app.run_on_ui(self.app.storage.defterler_klasorunu_ac)),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("⚡ Vision AI (Gemini) Hibrit", lambda icon, item: self.app.root.after(0, self.app.toggle_ai_modu), checked=lambda item: self.app.config.ai_modu_aktif),
-            pystray.MenuItem("📋 Otomatik İmlece Yapıştır", lambda icon, item: self.app.root.after(0, self.app.otomatik_yapistir_degistir), checked=lambda item: self.app.otomatik_yapistir),
-            pystray.MenuItem("⏎ Otomatik Enter Tuşu", lambda icon, item: self.app.root.after(0, self.app.otomatik_enter_degistir), checked=lambda item: self.app.otomatik_enter),
-            pystray.MenuItem("🚀 Windows Açılışında Başlat", lambda icon, item: self.app.root.after(0, self.app.config.baslangic_durumu_degistir), checked=lambda item: self.app.config.baslangic_durumu_al()),
+            pystray.MenuItem("⚡ Vision AI (Gemini) Hibrit", lambda icon, item: self.app.run_on_ui(self.app.toggle_ai_modu), checked=lambda item: self.app.config.ai_modu_aktif),
+            pystray.MenuItem("📋 Otomatik İmlece Yapıştır", lambda icon, item: self.app.run_on_ui(self.app.otomatik_yapistir_degistir), checked=lambda item: self.app.otomatik_yapistir),
+            pystray.MenuItem("⏎ Otomatik Enter Tuşu", lambda icon, item: self.app.run_on_ui(self.app.otomatik_enter_degistir), checked=lambda item: self.app.otomatik_enter),
+            pystray.MenuItem("🚀 Windows Açılışında Başlat", lambda icon, item: self.app.run_on_ui(self.app.config.baslangic_durumu_degistir), checked=lambda item: self.app.config.baslangic_durumu_al()),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("❌ Programdan Çık", lambda icon, item: self.app.root.after(0, self.app.programi_kapat))
+            pystray.MenuItem("❌ Programdan Çık", lambda icon, item: self.app.run_on_ui(self.app.programi_kapat))
         )
 
         self.tray_icon = pystray.Icon("InkScribePro", icon_img, "InkScribe Pro", menu)

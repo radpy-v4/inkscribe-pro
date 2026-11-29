@@ -15,7 +15,7 @@ Grafik tabletler (VEIKK, Wacom, XP-Pen, Huion vb.) ve Windows dokunmatik cihazla
 ## ✨ Öne Çıkan Özellikler
 
 - **🤖 Hibrit El Yazısı Tanıma:**
-  - **Offline (Windows Ink):** İnternet olmadan doğrudan Windows'un yerel el yazısı motoruyla 30 milisaniyede (0.03 sn) ışık hızında çevrim.
+  - **Offline (Windows Ink):** İnternet olmadan Windows'un yerel el yazısı motoruyla tanıma. Hız ve doğruluk Windows'un yüklü el yazısı dil paketine ve cihaza bağlıdır.
   - **Online (Gemini Vision AI):** Ultra hızlı ve yüksek kotalı **`gemini-3.5-flash-lite`** (~1.2 sn) ve yedek **`gemini-3-flash-preview`** modelleriyle karmaşık el yazılarını en yüksek doğrulukla çözümleme.
   - **Akıllı Fallback & Kota Koruması:** İnternet kesilirse veya model yanıt vermezse kesintisiz yerel Windows Ink motoruna otomatik düşer.
 - **🛡️ Açık Gizlilik Onayı (Privacy Consent):**
@@ -24,8 +24,8 @@ Grafik tabletler (VEIKK, Wacom, XP-Pen, Huion vb.) ve Windows dokunmatik cihazla
   - Dönüştürülen her kelime aktif uygulamanıza (Word, Notion, VS Code vb.) yapıştırılırken kelime sonuna otomatik boşluk eklenir; böylece kelimeler birbirine yapışmaz, doğal daktilo gibi aralıklı yazılır.
 - **🎯 Titreme Önleme & Kalem Yumuşatma Filtresi (Jitter & Tremor Filter):**
   - Düşük maliyetli grafik tabletlerdeki (VEIKK, XP-Pen, Huion vb.) sensör parazitlerini ve el titremelerini hıza duyarlı dinamik filtre (Adaptive Low-Pass) ile yok eder.
-  - Yavaş yazarken mikro testere dişi dalgalanmaları süzer; hızlı vuruşlarda gecikmeyi (latency) sıfıra indirerek kalemin ucunu anında takip eder.
-  - Dijital çizgiye pürüzsüz tükenmez kalem akıcılığı kazandırır, OCR ve Windows Ink tanıma doğruluğunu belirgin şekilde artırır.
+  - Yavaş yazarken küçük koordinat dalgalanmalarını süzer; hızlı vuruşlarda daha az yumuşatma uygular.
+  - Çizgi görünümünü iyileştirmeyi hedefler; tanıma doğruluğu donanım, yazı biçimi ve dil paketine göre değişir.
 - **💬 Canlı 2 Satır Not Önizlemesi & Çakışmasız Toast Bildirimleri:**
   - Dönüştürülen son 2 notu pedin altındaki şık şeritte anlık olarak görüntüler.
   - Defterler arasında geçiş yapıldığında ilgili defterdeki son notları otomatik olarak yükler.
@@ -44,10 +44,10 @@ Grafik tabletler (VEIKK, Wacom, XP-Pen, Huion vb.) ve Windows dokunmatik cihazla
   - Tüm notlar ana dizin yerine derli toplu olarak **`defterler/`** klasöründe saklanır (varsa eski dosyalar otomatik olarak buraya taşınır).
   - Üst çubuktaki **`[📓 Not Defteri (...) ▾]`** açılır kart butonuyla `Genel`, `Ders Notları`, `Yapılacaklar`, `Fikirler` arasında tek dokunuşla geçiş yapılır.
   - Açılır menü içerisinden **`📂 Bu Defteri Aç (.txt)`** veya doğrudan **`📁 Defterler Klasörünü Aç`** butonlarıyla dosyalara erişilebilir.
-- **🛡️ Gizlilik Odaklı Loglama & %0 Boşta CPU:**
+- **🛡️ Gizlilik Odaklı Loglama & Boşta İşlem Yapmama:**
   - Özel not metinleri log dosyasına asla düz metin yazılmaz; yalnızca karakter uzunluğu tutulur.
   - `RotatingFileHandler` (128 KB, sadece WARNING ve ERROR) ile dosya asla şişmez, gereksiz I/O tüketmez.
-  - Tuval boşken hiçbir arka plan döngüsü çalışmaz, işlemci tüketimi **%0**'dır.
+  - Tuval boşken sürekli çalışan çizim döngüsü yoktur; gerçek CPU kullanımı sisteme ve Windows'a göre değişebilir.
 
 ---
 
@@ -55,9 +55,9 @@ Grafik tabletler (VEIKK, Wacom, XP-Pen, Huion vb.) ve Windows dokunmatik cihazla
 
 | Kısayol / Buton | Çalıştığı Mod | İşlev |
 | :--- | :--- | :--- |
-| **`F8`** | Global (Her Zaman) | Not pedini göster / gizle (config.json ile özelleştirilebilir) |
-| **`F9`** | Global (Her Zaman) | Yüzen Mini Pad ile Tam Ekran modu arasında geçiş yap |
-| **`F10`** | Global (Her Zaman) | Aktarım Modu Değiştir: **Çift (Ekran+TXT)** ➔ **Sadece Ekran** ➔ **Sadece TXT** |
+| **`Ctrl+Alt+N`** | Global (Her Zaman) | Not pedini göster / gizle (config.json ile özelleştirilebilir) |
+| **`Ctrl+Alt+M`** | Global (Her Zaman) | Yüzen Mini Pad ile Tam Ekran modu arasında geçiş yap |
+| **`Ctrl+Alt+O`** | Global (Her Zaman) | Aktarım Modu Değiştir: **Çift (Ekran+TXT)** ➔ **Sadece Ekran** ➔ **Sadece TXT** |
 | **`[📓 Not Defteri ▾]`** | Mini Pad & Tam Ekran | Açılır menüyü açar; defter seçimi, aktif defteri açma veya `defterler/` klasörünü açma imkanı sunar |
 | **`[↵ Gönder]` Butonu** | Mini Pad & Tam Ekran | Çizilen el yazısını beklemeden anında dönüştürüp hedefe aktarır (Boşken Enter basar) |
 | **`[⏱️ Süre]` Butonu** | Mini Pad Alt Bar | Yazma bekleme süresini tek dokunuşla döngüsel değiştir (1.5s ➔ 2.5s ➔ 3.5s ➔ 5.0s ➔ Manuel) |
@@ -127,7 +127,7 @@ copy config.example.json config.json
 }
 ```
 
-*(Dilerseniz anahtarı `GEMINI_API_KEY` ortam değişkeni olarak da tanımlayabilirsiniz. Anahtar girilmezse sistem 100% çevrimdışı Windows Ink motoruyla çalışır).*
+*(Dilerseniz anahtarı `GEMINI_API_KEY` ortam değişkeni olarak da tanımlayabilirsiniz. Uygulama anahtarı Windows kimlik bilgisi deposunda saklamayı dener. Anahtar girilmezse sistem çevrimdışı Windows Ink motorunu kullanır.)*
 
 ---
 
@@ -146,7 +146,7 @@ python app.py
 Donanımdan bağımsız birim ve mantık testlerini çalıştırmak için:
 
 ```bash
-python -m unittest tests/test_logic.py
+python -m pytest tests/ -v
 ```
 
 ---
@@ -188,7 +188,8 @@ TABLET_ELYAZİ/
 │   └── ui.py            # ArkaPlanNotDonusturucu: Çift modlu arayüz, çizim tuvali ve iş akışı
 ├── app.py               # Hafif ana giriş noktası
 ├── tests/
-│   └── test_logic.py    # Donanımdan bağımsız birim test paketi (28 test)
+│   ├── test_logic.py    # Jest, tanıma ve depolama mantığı testleri
+│   └── test_safety.py   # Güvenlik ve regresyon testleri
 ├── TabletNotAlici.spec  # PyInstaller derleme spesifikasyonu
 └── config.json          # Kullanıcı yapılandırması
 ```

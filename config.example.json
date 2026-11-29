@@ -10,9 +10,9 @@
     "notes_dir": "",
     "cikis_hedefi": "cift",
     "bekleme_suresi": 2.5,
-    "hotkey_toggle": "<f8>",
-    "hotkey_fullscreen": "<f9>",
-    "hotkey_output_mode": "<f10>",
+    "hotkey_toggle": "<ctrl>+<alt>+n",
+    "hotkey_fullscreen": "<ctrl>+<alt>+m",
+    "hotkey_output_mode": "<ctrl>+<alt>+o",
     "ai_modu_aktif": true,
     "titreme_filtresi_aktif": true,
     "aciklama": "ai_modu_aktif true iken Gemini Vision modeli kullanılır. cikis_hedefi: 'cift' (ekran+txt), 'ekran' (sadece imleç), 'txt' (sadece defter)."

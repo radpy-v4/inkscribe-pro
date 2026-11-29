@@ -10,6 +10,9 @@ from .storage import NotebookManager, metin_ekleme_bicimlendir
 from .engine import RecognitionEngine, WindowsInkRecognizer, GeminiVisionRecognizer, gemini_metin_ayristir
 from .gestures import karalama_jesti_mi, dikey_cizgi_jesti_mi
 from .filter import TitremeFiltresi
+from .session import UndoManager
+from .input import InputInjector
+from .window import WindowStyleController
 
 try:
     from .tray import TrayManager
@@ -29,4 +32,5 @@ __all__ = [
     "GeminiVisionRecognizer", "gemini_metin_ayristir", "karalama_jesti_mi",
     "dikey_cizgi_jesti_mi", "TitremeFiltresi", "TrayManager",
     "ArkaPlanNotDonusturucu", "main",
+    "UndoManager", "InputInjector", "WindowStyleController",
 ]

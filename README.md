@@ -16,7 +16,7 @@
 ## 🌟 Highlights
 
 - **⚡ Hybrid Recognition Engine:**
-  - **Offline (Windows Ink):** Ultra-fast 30ms local handwriting recognition powered by native Windows Ink APIs. No internet connection required.
+  - **Offline (Windows Ink):** Local handwriting recognition powered by native Windows Ink APIs. Speed and accuracy depend on the installed handwriting language pack and device.
   - **Online (Google Gemini Vision AI):** High-accuracy cloud AI recognition using ultra-fast **`gemini-3.5-flash-lite`** (~1.2s) with fallback to **`gemini-3-flash-preview`**.
   - **Resilient Fallback & Quota Protection:** Automatically fails over to the next candidate model or drops smoothly to offline Windows Ink if network drops or rate limits occur.
 - **🛡️ Explicit Privacy Consent:**
@@ -25,8 +25,8 @@
   - Recognized words automatically append trailing whitespace when pasted into your active application (Word, Notion, VS Code, Browser), preventing consecutive handwritten words from sticking together.
 - **🎯 Smart Jitter & Tremor Reduction (Adaptive Low-Pass Filter):**
   - Eliminates digitizer sensor noise and hand jitter on budget drawing tablets (VEIKK, XP-Pen, Huion) using speed-adaptive dynamic low-pass filtering.
-  - Aggressively filters micro-tremors at slow writing speeds for clean letter curves, while scaling to zero latency during fast flicks and crosses.
-  - Delivers a smooth, natural ballpoint pen feel and significantly improves Windows Ink / OCR recognition accuracy.
+  - Filters small coordinate fluctuations during slow writing and applies less smoothing to faster strokes.
+  - Aims to improve stroke appearance; recognition accuracy varies with hardware, handwriting, and language support.
 - **💬 Live 2-Line Note Preview & Floating Toast Notifications:**
   - Displays the last 2 recognized notes directly on the pad's footer in real-time.
   - Automatically loads and displays the latest notes whenever you switch between notebooks.
@@ -46,10 +46,10 @@
   - Single compact dropdown card button **`[📓 Not Defteri (...) ▾]`** on the top bar switches between `Genel`, `Ders Notları`, `Yapılacaklar`, and `Fikirler` without button clutter.
   - Interactive popup card includes **`📂 Bu Defteri Aç (.txt)`** and **`📁 Defterler Klasörünü Aç`** to open files and folders in Windows Explorer instantly.
   - In **Yapılacaklar (To-Do)**, sequential handwritten words append to the current item with spacing; a new task item (`[ ] `) starts only upon drawing an Enter Hook (↵) or clicking `[↵ Gönder]`.
-- **🛡️ Privacy-First Logging & 0% Idle CPU:**
+- **🛡️ Privacy-First Logging & No Idle Polling:**
   - Handwritten notes are never logged as plaintext; only length and status are tracked.
   - Built-in `RotatingFileHandler` (128 KB cap, WARNING and ERROR levels only) prevents disk bloat and eliminates unnecessary I/O.
-  - Zero idle CPU footprint when nothing is drawn on the canvas.
+  - No continuous drawing loop runs while the canvas is idle; actual CPU use depends on Windows and the system.
 
 ---
 
@@ -57,9 +57,9 @@
 
 | Shortcut / Button | Supported Mode | Description |
 | :--- | :--- | :--- |
-| **`F8`** | Global (Always) | Toggle Note Pad display (configurable in config.json) |
-| **`F9`** | Global (Always) | Switch between Floating Mini Pad and Full-Screen Mode |
-| **`F10`** | Global (Always) | Cycle Output Target: **Dual (Screen+TXT)** ➔ **Screen Only** ➔ **TXT Only** |
+| **`Ctrl+Alt+N`** | Global (Always) | Toggle Note Pad display (configurable in config.json) |
+| **`Ctrl+Alt+M`** | Global (Always) | Switch between Floating Mini Pad and Full-Screen Mode |
+| **`Ctrl+Alt+O`** | Global (Always) | Cycle Output Target: **Dual (Screen+TXT)** ➔ **Screen Only** ➔ **TXT Only** |
 | **`[📓 Not Defteri ▾]`** | Mini Pad & Full-Screen | Open dropdown card: switch notebook, view active `.txt`, or open `defterler/` folder |
 | **`[↵ Gönder]` Button** | Mini Pad & Full-Screen | Convert and transmit handwriting immediately without waiting (inserts newline if empty) |
 | **`[⏱️ Timeout]` Button** | Mini Pad Bottom Bar | Cycle writing timeout with one tap (1.5s ➔ 2.5s ➔ 3.5s ➔ 5.0s ➔ Manual) |
@@ -136,7 +136,7 @@ python app.py
 ```
 *(For headless background execution without a console window, run `pythonw app.py`).*
 
-Press **`F8`** anywhere in Windows to bring up the notepad and start writing with your pen!
+Press **`Ctrl+Alt+N`** anywhere in Windows to bring up the notepad and start writing with your pen!
 
 ---
 
@@ -144,7 +144,7 @@ Press **`F8`** anywhere in Windows to bring up the notepad and start writing wit
 
 Run the hardware-independent logic and algorithm test suite:
 ```bash
-python -m unittest tests/test_logic.py
+python -m pytest tests/ -v
 ```
 
 ---
@@ -186,7 +186,8 @@ TABLET_ELYAZİ/
 │   └── ui.py            # ArkaPlanNotDonusturucu: Dual-mode UI, drawing canvas & workflow
 ├── app.py               # Lightweight main entry point
 ├── tests/
-│   └── test_logic.py    # Hardware-independent unit test suite (28 tests)
+│   ├── test_logic.py    # Gesture, recognition, and storage logic tests
+│   └── test_safety.py   # Safety and regression tests
 ├── TabletNotAlici.spec  # PyInstaller build specification
 └── config.json          # User configuration
 ```

@@ -77,13 +77,18 @@ class NotebookManager:
         if not os.path.exists(dosya_yolu):
             return ""
         try:
-            with open(dosya_yolu, "r", encoding="utf-8") as f:
-                for line in reversed(f.readlines()):
-                    line = line.strip()
-                    if line.startswith("--- ") and line.endswith(" ---"):
-                        parts = line.replace("-", "").strip().split(".")
-                        if len(parts) == 3:
-                            return f"{parts[2]}-{parts[1]}-{parts[0]}"
+            # Search a bounded tail; notebooks may grow for years.
+            with open(dosya_yolu, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                size = f.tell()
+                f.seek(max(0, size - 64 * 1024), os.SEEK_SET)
+                lines = f.read().decode("utf-8", errors="replace").splitlines()
+            for line in reversed(lines):
+                line = line.strip()
+                if line.startswith("--- ") and line.endswith(" ---"):
+                    parts = line.replace("-", "").strip().split(".")
+                    if len(parts) == 3:
+                        return f"{parts[2]}-{parts[1]}-{parts[0]}"
         except Exception:
             pass
         return ""

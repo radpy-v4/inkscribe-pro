@@ -9,6 +9,11 @@ except ImportError:
     winreg = None
 import threading
 
+try:
+    import keyring
+except ImportError:
+    keyring = None
+
 def get_user_data_dir():
     """
     Kullanıcı verileri için kalıcı dizin:
@@ -90,6 +95,19 @@ class ConfigManager:
         self.gemini_api_key = self.env_api_key
         self.api_key_env_den_mi = bool(self.env_api_key)
         self._dosyadaki_api_key = ""
+        self._keyring_servisi = "InkScribePro"
+        self._keyring_kullanici = "gemini_api_key"
+        self.keyring_status = "hazir" if keyring else "modul-yok"
+        self.keyring_hata = "" if keyring else "Python keyring modulu bulunamadi."
+        if not self.gemini_api_key and keyring:
+            try:
+                self.gemini_api_key = keyring.get_password(
+                    self._keyring_servisi, self._keyring_kullanici
+                ) or ""
+            except Exception as e:
+                self.keyring_status = "hata"
+                self.keyring_hata = str(e)
+                logger.warning(f"[Credential] Gemini API anahtarı güvenli depodan okunamadı: {e}")
 
         # Gemini model adayları, zaman aşımı ve varsayılan aktif model
         self.model_adaylari = ["gemini-3.5-flash-lite", "gemini-3-flash-preview"]
@@ -102,9 +120,10 @@ class ConfigManager:
         self.titreme_filtresi_aktif = True
         self.navigasyon_jestleri_aktif = False  # Varsayılan kapalı (el yazısı harfleriyle karışmaması için)
         self.karalama_silme_aktif = True        # Karalama ile silme (güvenli jest)
-        self.hotkey_toggle = "<f8>"
-        self.hotkey_fullscreen = "<f9>"
-        self.hotkey_output_mode = "<f10>"
+        self.hotkey_toggle = "<ctrl>+<alt>+n"
+        self.hotkey_fullscreen = "<ctrl>+<alt>+m"
+        self.hotkey_output_mode = "<ctrl>+<alt>+o"
+        self.onboarding_gosterildi = False
         self.cikis_hedefi = "cift"  # "cift", "ekran", "txt"
         self.bekleme_suresi = 2.5  # saniye cinsinden yazma sonrası otomatik aktarım gecikmesi (rahat yazım için)
         self.thinking_desteklemeyenler = set()
@@ -150,7 +169,7 @@ class ConfigManager:
                     with open(self.config_dosyasi, "r", encoding="utf-8") as f:
                         cfg = json.load(f)
                         self._dosyadaki_api_key = cfg.get("gemini_api_key", "")
-                        if not self.env_api_key:
+                        if not self.env_api_key and not self.gemini_api_key:
                             self.gemini_api_key = self._dosyadaki_api_key
 
                         if "model_adaylari" in cfg and isinstance(cfg["model_adaylari"], list) and cfg["model_adaylari"]:
@@ -164,6 +183,7 @@ class ConfigManager:
                         self.hotkey_toggle = cfg.get("hotkey_toggle", self.hotkey_toggle)
                         self.hotkey_fullscreen = cfg.get("hotkey_fullscreen", self.hotkey_fullscreen)
                         self.hotkey_output_mode = cfg.get("hotkey_output_mode", self.hotkey_output_mode)
+                        self.onboarding_gosterildi = bool(cfg.get("onboarding_gosterildi", False))
                         hedef = cfg.get("cikis_hedefi", self.cikis_hedefi)
                         self.cikis_hedefi = hedef if hedef in ("cift", "ekran", "txt") else "cift"
                         self.bekleme_suresi = float(cfg.get("bekleme_suresi", self.bekleme_suresi))
@@ -199,8 +219,51 @@ class ConfigManager:
         try:
             # Ortam değişkeni varsa dosyadaki mevcut anahtarı ezme
             kaydedilecek_key = self._dosyadaki_api_key if self.api_key_env_den_mi else self.gemini_api_key
+            keyring_yazildi = False
+            if keyring and not self.api_key_env_den_mi:
+                try:
+                    if kaydedilecek_key:
+                        keyring.set_password(
+                            self._keyring_servisi,
+                            self._keyring_kullanici,
+                            kaydedilecek_key,
+                        )
+                        keyring_yazildi = True
+                        self.keyring_status = "hazir"
+                        self.keyring_hata = ""
+                        self._dosyadaki_api_key = ""
+                    else:
+                        try:
+                            keyring.delete_password(
+                                self._keyring_servisi,
+                                self._keyring_kullanici,
+                            )
+                        except Exception:
+                            pass
+                        keyring_yazildi = True
+                        self.keyring_status = "hazir"
+                        self.keyring_hata = ""
+                        self._dosyadaki_api_key = ""
+                except Exception as e:
+                    self.keyring_status = "hata"
+                    self.keyring_hata = str(e)
+                    logger.warning(f"[Credential] Gemini API anahtarı güvenli depoya yazılamadı: {e}")
+                    if not self._dosyadaki_api_key and kaydedilecek_key:
+                        logger.warning("[Credential] Yeni API anahtarı bu oturumda kullanılabilir, ancak güvenli depolama başarısız olduğu için diske yazılmadı.")
+            elif not keyring:
+                self.keyring_status = "modul-yok"
+                self.keyring_hata = "Python keyring modulu bulunamadi."
             cfg = {
-                "gemini_api_key": kaydedilecek_key,
+                # Never write a newly supplied secret in plaintext as a keyring fallback.
+                # Never store a new secret in config.json.
+                "gemini_api_key": (
+                    "" if (
+                        keyring_yazildi
+                        or kaydedilecek_key != self._dosyadaki_api_key
+                        or not self._dosyadaki_api_key
+                    )
+                    else self._dosyadaki_api_key
+                ) if keyring else "",
                 "gemini_model": self.gemini_model,
                 "model_adaylari": self.model_adaylari,
                 "gemini_timeout": self.gemini_timeout,
@@ -217,6 +280,7 @@ class ConfigManager:
                 "titreme_filtresi_aktif": self.titreme_filtresi_aktif,
                 "navigasyon_jestleri_aktif": self.navigasyon_jestleri_aktif,
                 "karalama_silme_aktif": self.karalama_silme_aktif,
+                "onboarding_gosterildi": self.onboarding_gosterildi,
                 "thinking_desteklemeyenler": sorted(list(self.thinking_desteklemeyenler)),
                 "aciklama": "ai_modu_aktif true iken Gemini Vision modeli kullanılır. cikis_hedefi: 'cift' (ekran+txt), 'ekran' (sadece imleç), 'txt' (sadece defter)."
             }

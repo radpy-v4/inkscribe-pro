@@ -1,15 +1,159 @@
 """Regression tests for application safety and bounded notebook preview."""
 
 import os
+import json
+import queue
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
 from src.safe_ui import SafeArkaPlanNotDonusturucu
 from src.storage import NotebookManager
+from src.config import ConfigManager
+from src.input import InputInjector
+from src.session import UndoManager
+from src.window import WindowStyleController
+from PIL import Image
 
 
 class TestSafetyFixes(unittest.TestCase):
+    def test_input_injector_requires_valid_foreground_window(self):
+        keyboard = MagicMock()
+        user32 = MagicMock()
+        user32.IsWindow.return_value = True
+        user32.GetForegroundWindow.side_effect = [456, 123]
+        injector = InputInjector(keyboard, user32)
+        self.assertTrue(injector.hedef_etkin_mi(123))
+        user32.SetForegroundWindow.assert_called_once_with(123)
+
+    def test_undo_manager_is_bounded_and_restores_latest_snapshot(self):
+        manager = UndoManager(limit=2)
+        first = Image.new("RGB", (10, 10), "white")
+        second = Image.new("RGB", (10, 10), "white")
+        third = Image.new("RGB", (10, 10), "white")
+        manager.add(first, [])
+        manager.add(second, [])
+        manager.add(third, [])
+        self.assertEqual(len(manager.snapshots), 2)
+        self.assertEqual(manager.pop()[0].mode, "RGB")
+
+    def test_window_style_controller_switches_noactivate_style(self):
+        root = MagicMock()
+        root.winfo_id.return_value = 123
+        user32 = MagicMock()
+        user32.GetParent.return_value = 0
+        user32.GetWindowLongW.return_value = 0
+        controller = WindowStyleController(root, user32)
+        controller.noactivate_ayarla()
+        user32.SetWindowLongW.assert_called_once()
+        style_arg = user32.SetWindowLongW.call_args.args[2]
+        self.assertNotEqual(style_arg & 0x08000000, 0)
+
+    def test_safe_entry_point_uses_single_ui_implementation(self):
+        from src import ui
+        self.assertIs(SafeArkaPlanNotDonusturucu, ui.ArkaPlanNotDonusturucu)
+
+    def test_keyring_module_missing_does_not_persist_plaintext_secret(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("src.config.keyring", None):
+                cfg = ConfigManager(tmp)
+                cfg.gemini_api_key = "new-secret"
+                cfg.kaydet()
+            with open(os.path.join(tmp, "config.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual(saved["gemini_api_key"], "")
+            self.assertEqual(cfg.keyring_status, "modul-yok")
+
+    def test_startup_shows_visible_keyring_warning(self):
+        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app.config = MagicMock()
+        app.config.onboarding_gosterildi = True
+        app.config.notes_dir_fallback_olustu = False
+        app.config.gemini_api_key = ""
+        app.config.ai_modu_aktif = False
+        app.config.keyring_status = "hata"
+        app.alt_cubuk_gecici_mesaj = MagicMock()
+        app._ai_onay_iste = MagicMock()
+        app._baslangic_kontrolleri()
+        app.alt_cubuk_gecici_mesaj.assert_called_once()
+        self.assertIn("depoya", app.alt_cubuk_gecici_mesaj.call_args.args[0])
+
+    def test_worker_callbacks_run_through_main_thread_queue(self):
+        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app._ui_callbacks = queue.Queue()
+        app._closing = False
+        app.root = MagicMock()
+        called = []
+        app.run_on_ui(lambda: called.append("done"))
+        self.assertEqual(called, [])
+        app._drain_ui_callbacks()
+        self.assertEqual(called, ["done"])
+        app.root.after.assert_called_once_with(25, app._drain_ui_callbacks)
+
+    def test_keyring_write_failure_does_not_store_new_secret_in_plaintext(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            keyring_mock = MagicMock()
+            keyring_mock.set_password.side_effect = RuntimeError("keyring unavailable")
+            with patch("src.config.keyring", keyring_mock):
+                cfg = ConfigManager(tmp)
+                cfg.gemini_api_key = "new-secret"
+                cfg.kaydet()
+            with open(os.path.join(tmp, "config.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual(saved["gemini_api_key"], "")
+            self.assertEqual(cfg.gemini_api_key, "new-secret")
+
+    def test_keyring_migration_replaces_legacy_secret_without_plaintext_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = os.path.join(tmp, "config.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump({"gemini_api_key": "legacy-secret"}, f)
+
+            keyring_mock = MagicMock()
+            keyring_mock.set_password.side_effect = RuntimeError("keyring unavailable")
+            with patch("src.config.keyring", keyring_mock):
+                cfg = ConfigManager(tmp)
+                cfg.gemini_api_key = "new-secret"
+                cfg.kaydet()
+            with open(cfg_path, encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual(saved["gemini_api_key"], "")
+            self.assertEqual(cfg.gemini_api_key, "new-secret")
+
+    def test_safe_defaults_use_ctrl_alt_hotkeys_and_onboarding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(tmp)
+            self.assertEqual(cfg.hotkey_toggle, "<ctrl>+<alt>+n")
+            self.assertEqual(cfg.hotkey_fullscreen, "<ctrl>+<alt>+m")
+            self.assertEqual(cfg.hotkey_output_mode, "<ctrl>+<alt>+o")
+            self.assertFalse(cfg.onboarding_gosterildi)
+
+    def test_undo_stack_keeps_multiple_snapshots_bounded(self):
+        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app.undo_yigin = []
+        for i in range(25):
+            app.undo_yigina_ekle(Image.new("RGB", (20, 20), "white"), [[type("Point", (), {"x": i, "y": i})()]])
+        self.assertEqual(len(app.undo_yigin), 20)
+
+    def test_undo_can_restore_while_canvas_is_marked_drawn(self):
+        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app.cizim_yapildi = True
+        app.undo_yigin = [(Image.new("RGB", (20, 20), "white"), [])]
+        app.root = MagicMock()
+        app.canvas = MagicMock()
+        app.draw = None
+        app.canvas_bg_photo = None
+        app.stroke_builder = None
+        app.tum_stroke_noktalari = []
+        app.stroke_container = None
+        app.son_yazma_zamani = 0
+        app.butonlari_ciz = MagicMock()
+        app.alt_cubuk_gecici_mesaj = MagicMock()
+        with patch("src.ui.ImageTk.PhotoImage", return_value=MagicMock()):
+            app.geri_al()
+        self.assertTrue(app.cizim_yapildi)
+        self.assertEqual(app.undo_yigin, [])
+
     def test_ai_consent_defaults_to_no_and_denial_keeps_ai_off(self):
         app = object.__new__(SafeArkaPlanNotDonusturucu)
         app.root = MagicMock()

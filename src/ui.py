@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import messagebox
 from PIL import Image, ImageDraw, ImageChops, ImageTk
 import threading
+import queue
 import time
 import os
 import ctypes
@@ -28,6 +29,9 @@ from .filter import TitremeFiltresi
 from .storage import NotebookManager
 from .engine import RecognitionEngine
 from .tray import TrayManager
+from .session import UndoManager
+from .input import InputInjector
+from .window import WindowStyleController
 
 # Windows DPI Farkındalığı (Tkinter 8.6 için en kararlı mod: PROCESS_SYSTEM_DPI_AWARE = 1)
 user32 = None
@@ -57,6 +61,11 @@ class ArkaPlanNotDonusturucu:
 
     def __init__(self, root):
         self.root = root
+        self.undo_manager = UndoManager(limit=20)
+        self.input_injector = InputInjector(keyboard, user32)
+        self.window_styles = WindowStyleController(root, user32)
+        self._ui_callbacks = queue.Queue()
+        self._ui_poll_id = self.root.after(25, self._drain_ui_callbacks)
 
         # Modüller
         self.config = ConfigManager(APP_DIR)
@@ -111,6 +120,7 @@ class ArkaPlanNotDonusturucu:
         # Geri Al (Undo) Tamponu
         self.son_silinen_resim = None
         self.son_silinen_stroke_noktalari = []
+        self.undo_yigin = []
         self.canvas_bg_photo = None
 
         # Yetenekler
@@ -154,34 +164,34 @@ class ArkaPlanNotDonusturucu:
                         self.son_hedef_hwnd = cur_hwnd
             except Exception:
                 pass
-            self.root.after(0, self.toggle_yazma_modu)
+            self.run_on_ui(self.toggle_yazma_modu)
 
         if keyboard is not None:
-            hk_toggle = getattr(self.config, 'hotkey_toggle', '<f8>') or '<f8>'
-            hk_full = getattr(self.config, 'hotkey_fullscreen', '<f9>') or '<f9>'
-            hk_out = getattr(self.config, 'hotkey_output_mode', '<f10>') or '<f10>'
+            hk_toggle = getattr(self.config, 'hotkey_toggle', '<ctrl>+<alt>+n') or '<ctrl>+<alt>+n'
+            hk_full = getattr(self.config, 'hotkey_fullscreen', '<ctrl>+<alt>+m') or '<ctrl>+<alt>+m'
+            hk_out = getattr(self.config, 'hotkey_output_mode', '<ctrl>+<alt>+o') or '<ctrl>+<alt>+o'
             if hk_toggle.strip().lower() == hk_full.strip().lower():
                 logger.warning(f"[Hotkey Uyarısı] hotkey_toggle ve hotkey_fullscreen aynı olamaz ('{hk_toggle}'). Varsayılanlara dönülüyor.")
-                hk_toggle = '<f8>'
-                hk_full = '<f9>'
+                hk_toggle = '<ctrl>+<alt>+n'
+                hk_full = '<ctrl>+<alt>+m'
 
             def _kur_dinleyici(t_key, f_key, o_key):
                 d = {
                     t_key: _toggle_tetiklendi,
-                    f_key: lambda: self.root.after(0, self.toggle_tam_ekran)
+                    f_key: lambda: self.run_on_ui(self.toggle_tam_ekran)
                 }
                 if o_key and o_key.strip().lower() not in (t_key.strip().lower(), f_key.strip().lower()):
-                    d[o_key] = lambda: self.root.after(0, self.cikis_hedefi_degistir)
+                    d[o_key] = lambda: self.run_on_ui(self.cikis_hedefi_degistir)
                 return keyboard.GlobalHotKeys(d)
 
             try:
                 self.hotkey_listener = _kur_dinleyici(hk_toggle, hk_full, hk_out)
                 self.hotkey_listener.start()
             except Exception as e:
-                logger.warning(f"[Hotkey Hatası] '{hk_toggle}', '{hk_full}' veya '{hk_out}' geçersiz ({e}). Varsayılan '<f8>', '<f9>', '<f10>' deneniyor...")
-                hk_toggle = '<f8>'
-                hk_full = '<f9>'
-                hk_out = '<f10>'
+                logger.warning(f"[Hotkey Hatası] '{hk_toggle}', '{hk_full}' veya '{hk_out}' geçersiz ({e}). Varsayılan Ctrl+Alt kısayollar deneniyor...")
+                hk_toggle = '<ctrl>+<alt>+n'
+                hk_full = '<ctrl>+<alt>+m'
+                hk_out = '<ctrl>+<alt>+o'
                 try:
                     self.hotkey_listener = _kur_dinleyici(hk_toggle, hk_full, hk_out)
                     self.hotkey_listener.start()
@@ -194,9 +204,9 @@ class ArkaPlanNotDonusturucu:
         # Sistem Tepsisi
         self.tray.baslat()
 
-        hk_t_str = getattr(self.config, 'hotkey_toggle', '<f8>').upper().strip('<>')
-        hk_f_str = getattr(self.config, 'hotkey_fullscreen', '<f9>').upper().strip('<>')
-        hk_o_str = getattr(self.config, 'hotkey_output_mode', '<f10>').upper().strip('<>')
+        hk_t_str = getattr(self.config, 'hotkey_toggle', '<ctrl>+<alt>+n').upper().replace("<", "").replace(">", "")
+        hk_f_str = getattr(self.config, 'hotkey_fullscreen', '<ctrl>+<alt>+m').upper().replace("<", "").replace(">", "")
+        hk_o_str = getattr(self.config, 'hotkey_output_mode', '<ctrl>+<alt>+o').upper().replace("<", "").replace(">", "")
         logger.info("[3/3] Dinleyici aktif!")
         logger.info(f"      [{hk_t_str}] = Not Pedini Göster/Gizle")
         logger.info(f"      [{hk_f_str}] = Yüzen Mini Pad / Tam Ekran Değiştir")
@@ -212,6 +222,24 @@ class ArkaPlanNotDonusturucu:
 
     def _baslangic_kontrolleri(self):
         """Uygulama açılışında dizin erişilebilirliği ve AI gizlilik onayı durumunu denetler."""
+        if not getattr(self.config, "onboarding_gosterildi", False):
+            self.alt_cubuk_gecici_mesaj(
+                "İpucu: Ctrl+Alt+N not pedini açar. Jestler varsayılan kapalıdır.",
+                sure=5.0,
+            )
+            self.config.onboarding_gosterildi = True
+            self.config.kaydet()
+        keyring_status = getattr(self.config, "keyring_status", "hazir")
+        if keyring_status == "modul-yok":
+            self.alt_cubuk_gecici_mesaj(
+                "⚠️ Güvenli anahtar depolama kullanılamıyor. API anahtarı kaydedilmiyor.",
+                sure=6.0,
+            )
+        elif keyring_status == "hata":
+            self.alt_cubuk_gecici_mesaj(
+                "⚠️ API anahtarı güvenli depoya yazılamadı. Ayrıntılar uygulama loglarında.",
+                sure=6.0,
+            )
         if getattr(self.config, 'notes_dir_fallback_olustu', False):
             self.alt_cubuk_gecici_mesaj(
                 f"⚠️ notes_dir erişilemedi! Notlar uygulama dizinine ({self.config.app_dir}) kaydediliyor.",
@@ -221,6 +249,28 @@ class ArkaPlanNotDonusturucu:
         # Kullanıcı API anahtarı eklemiş ama henüz açık onay vermemişse sor
         if self.config.gemini_api_key and not getattr(self.config, 'ai_onay_verildi', False) and self.config.ai_modu_aktif:
             self._ai_onay_iste()
+
+    def run_on_ui(self, callback):
+        """Queue work for the Tk main thread without invoking Tk from workers."""
+        self._ui_callbacks.put(callback)
+
+    def _drain_ui_callbacks(self):
+        processed = 0
+        while processed < 100:
+            try:
+                callback = self._ui_callbacks.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                callback()
+            except Exception:
+                logger.exception("[UI Queue] Arayüz callback'i başarısız oldu.")
+            processed += 1
+        try:
+            if not getattr(self, "_closing", False):
+                self._ui_poll_id = self.root.after(25, self._drain_ui_callbacks)
+        except tk.TclError:
+            self._ui_poll_id = None
 
     def _ai_onay_iste(self):
         """Kullanıcıdan el yazısı görüntülerinin Google Gemini API'ye gönderilmesi için açık onay ister."""
@@ -258,35 +308,17 @@ class ArkaPlanNotDonusturucu:
 
     def noactivate_ayarla(self):
         """Mini Pad modunda klavye odağını çalmayı engeller (WS_EX_NOACTIVATE)."""
-        if not user32:
-            return
-        try:
-            GWL_EXSTYLE = -20
-            WS_EX_NOACTIVATE = 0x08000000
-            hwnd = self.root.winfo_id()
-            if hwnd:
-                parent = user32.GetParent(hwnd)
-                target = parent if parent else hwnd
-                style = user32.GetWindowLongW(target, GWL_EXSTYLE)
-                user32.SetWindowLongW(target, GWL_EXSTYLE, style | WS_EX_NOACTIVATE)
-        except Exception as e:
-            logger.error(f"[NoActivate Ayar Hatası]: {e}")
+        controller = getattr(self, "window_styles", None)
+        if controller is None:
+            controller = WindowStyleController(self.root, user32)
+        controller.noactivate_ayarla()
 
     def noactivate_kaldir(self):
         """Tam Ekran modunda WS_EX_NOACTIVATE kaldırılır."""
-        if not user32:
-            return
-        try:
-            GWL_EXSTYLE = -20
-            WS_EX_NOACTIVATE = 0x08000000
-            hwnd = self.root.winfo_id()
-            if hwnd:
-                parent = user32.GetParent(hwnd)
-                target = parent if parent else hwnd
-                style = user32.GetWindowLongW(target, GWL_EXSTYLE)
-                user32.SetWindowLongW(target, GWL_EXSTYLE, style & ~WS_EX_NOACTIVATE)
-        except Exception as e:
-            logger.error(f"[NoActivate Kaldırma Hatası]: {e}")
+        controller = getattr(self, "window_styles", None)
+        if controller is None:
+            controller = WindowStyleController(self.root, user32)
+        controller.noactivate_kaldir()
 
     def mevcut_boyut(self):
         if self.tam_ekran_mi:
@@ -310,6 +342,22 @@ class ArkaPlanNotDonusturucu:
     def tamponu_temizle(self):
         self.son_silinen_resim = None
         self.son_silinen_stroke_noktalari = []
+        self.undo_yigin = []
+        manager = getattr(self, "undo_manager", None)
+        if manager is not None:
+            manager.clear()
+
+    def undo_yigina_ekle(self, resim, stroke_noktalari):
+        manager = getattr(self, "undo_manager", None)
+        if manager is None:
+            manager = UndoManager(limit=20)
+            self.undo_manager = manager
+        manager.add(resim, stroke_noktalari)
+        self.undo_yigin = list(manager.snapshots)
+        latest = manager.latest()
+        if latest:
+            self.son_silinen_resim = latest[0].copy()
+            self.son_silinen_stroke_noktalari = [list(pts) for pts in latest[1]]
 
     def stroke_noktalarindan_resim_uret(self, stroke_listesi):
         w, h = self.mevcut_boyut()
@@ -380,7 +428,6 @@ class ArkaPlanNotDonusturucu:
         if self.aktif_noktalar:
             strokes.append(list(self.aktif_noktalar))
         self.tam_ekran_mi = not self.tam_ekran_mi
-        self.tamponu_temizle()
         self.pencere_boyutunu_guncelle()
         new_size = self.mevcut_boyut()
         self.tum_stroke_noktalari = strokes
@@ -596,14 +643,24 @@ class ArkaPlanNotDonusturucu:
             self.butonlari_ciz()
 
     def geri_al(self):
-        """Son silinen çizimi Canvas ve Ink container'a tek kullanımlık geri yükler."""
-        if self.cizim_yapildi:
+        """Geri alma yığınındaki en son silinen çizimi kurtarır."""
+        if self.cizim_yapildi and not getattr(self, 'undo_yigin', None):
             self.alt_cubuk_gecici_mesaj("⚠️ Tuvalde çizim varken geri alınamaz! Önce temizleyin.")
             logger.info(">> [Geri Al Engellendi] Tuvalde aktif çizim varken geri alma yapılamaz.")
             return
 
-        if getattr(self, 'son_silinen_resim', None):
-            self.image = self.son_silinen_resim.copy()
+        if getattr(self, 'undo_yigin', None):
+            manager = getattr(self, "undo_manager", None)
+            if manager is not None:
+                snapshot = manager.pop()
+                self.undo_yigin = list(manager.snapshots)
+            else:
+                snapshot = self.undo_yigin.pop()
+            if snapshot is None:
+                self.alt_cubuk_gecici_mesaj("⚠️ Geri alınacak çizim bulunamadı.")
+                return
+            self.image, strokes = snapshot
+            self.image = self.image.copy()
             self.draw = ImageDraw.Draw(self.image)
             self.canvas.delete("all")
             self.canvas_bg_photo = ImageTk.PhotoImage(self.image)
@@ -611,7 +668,7 @@ class ArkaPlanNotDonusturucu:
 
             if inking and self.stroke_builder:
                 self.stroke_container = inking.InkStrokeContainer()
-                self.tum_stroke_noktalari = [list(pts) for pts in self.son_silinen_stroke_noktalari]
+                self.tum_stroke_noktalari = [list(pts) for pts in strokes]
                 for pts in self.tum_stroke_noktalari:
                     try:
                         stroke = self.stroke_builder.create_stroke(pts)
@@ -620,13 +677,18 @@ class ArkaPlanNotDonusturucu:
                         pass
             else:
                 self.stroke_container = None
-                self.tum_stroke_noktalari = [list(pts) for pts in self.son_silinen_stroke_noktalari]
+                self.tum_stroke_noktalari = [list(pts) for pts in strokes]
 
             self.cizim_yapildi = True
             self.son_yazma_zamani = time.time()
-            self.tamponu_temizle()
+            if self.undo_yigin:
+                self.son_silinen_resim = self.undo_yigin[-1][0].copy()
+                self.son_silinen_stroke_noktalari = [list(pts) for pts in self.undo_yigin[-1][1]]
+            else:
+                self.son_silinen_resim = None
+                self.son_silinen_stroke_noktalari = []
             self.butonlari_ciz()
-            logger.info(">> [Geri Alındı] Son çizim tuvale geri yüklendi.")
+            logger.info(">> [Geri Alındı] Yığındaki son çizim tuvale geri yüklendi.")
         else:
             self.alt_cubuk_gecici_mesaj("⚠️ Geri alınacak çizim bulunamadı.")
 
@@ -893,8 +955,8 @@ class ArkaPlanNotDonusturucu:
             self.debounce_timer_id = None
 
         if yedekle and self.cizim_yapildi and self.tum_stroke_noktalari:
-            self.son_silinen_resim = self.stroke_noktalarindan_resim_uret(self.tum_stroke_noktalari)
-            self.son_silinen_stroke_noktalari = [list(pts) for pts in self.tum_stroke_noktalari]
+            resim = self.stroke_noktalarindan_resim_uret(self.tum_stroke_noktalari)
+            self.undo_yigina_ekle(resim, self.tum_stroke_noktalari)
 
         self.canvas.delete("all")
         self.canvas_bg_photo = None
@@ -1038,10 +1100,7 @@ class ArkaPlanNotDonusturucu:
             logger.info(">> [JEST] Karalama: Ekran temizlendi! (Geri almak için ↶ butonu)")
             self.canvas.delete("stroke_current")
             self.aktif_noktalar = []
-            if self.tum_stroke_noktalari:
-                self.son_silinen_resim = self.stroke_noktalarindan_resim_uret(self.tum_stroke_noktalari)
-                self.son_silinen_stroke_noktalari = [list(pts) for pts in self.tum_stroke_noktalari]
-            self.ekrani_temizle(yedekle=False)
+            self.ekrani_temizle(yedekle=True)
             return True
 
         # Gezinme jestleri (Enter ↵, Tab ⇥, Geri Al ←) el yazısı harfleriyle ('S', 'l', '1', '-')
@@ -1319,16 +1378,16 @@ class ArkaPlanNotDonusturucu:
             if metin:
                 metin_bulundu = True
                 logger.info(f">> [DÖNÜŞÜM BAŞARILI]: {len(metin)} karakter aktarılıyor.")
-                self.root.after(0, lambda: self.panoya_ve_dosyaya_aktar(metin))
+                self.run_on_ui(lambda: self.panoya_ve_dosyaya_aktar(metin))
             else:
                 logger.warning("[Uyarı] Metin algılanamadı.")
 
         except Exception as e:
             logger.error(f"[Tanıma Hatası]: {e}")
-            self.root.after(0, lambda: self.alt_cubuk_gecici_mesaj("⚠️ Tanıma sırasında bir hata oluştu."))
+            self.run_on_ui(lambda: self.alt_cubuk_gecici_mesaj("⚠️ Tanıma sırasında bir hata oluştu."))
         finally:
             if not metin_bulundu:
-                self.root.after(0, self._donusturme_tamamlandi_bos)
+                self.run_on_ui(self._donusturme_tamamlandi_bos)
 
     def _donusturme_tamamlandi_bos(self):
         """Metin algılanamadığında veya hata durumunda ana UI thread'inde güvenle çalışır."""
@@ -1353,35 +1412,22 @@ class ArkaPlanNotDonusturucu:
 
     def _hedef_pencereyi_etkinlestir(self):
         """Hedef pencerenin hâlâ geçerli ve ön planda olduğunu doğrular."""
-        hwnd = self.son_hedef_hwnd
-        if not user32 or not hwnd:
-            return False
-        try:
-            if not user32.IsWindow(hwnd):
-                return False
-            if user32.GetForegroundWindow() != hwnd:
-                user32.SetForegroundWindow(hwnd)
-                time.sleep(0.08)
-            return user32.IsWindow(hwnd) and user32.GetForegroundWindow() == hwnd
-        except Exception:
-            return False
+        injector = getattr(self, "input_injector", None)
+        if injector is None:
+            injector = InputInjector(keyboard, user32)
+        return injector.hedef_etkin_mi(getattr(self, "son_hedef_hwnd", None))
 
     def _arka_planda_yaz_karakterleri(self, metin, enter_adet=0, tab_adet=0):
-        if keyboard is None or not self._hedef_pencereyi_etkinlestir():
+        injector = getattr(self, "input_injector", None)
+        if injector is None:
+            injector = InputInjector(keyboard, user32)
+        if not injector.yaz(
+            metin,
+            getattr(self, "son_hedef_hwnd", None),
+            enter_count=enter_adet,
+            tab_count=tab_adet,
+        ):
             logger.warning("[Auto-Type] Hedef pencere doğrulanamadı; metin/tuş gönderimi iptal edildi.")
-            return
-        try:
-            controller = keyboard.Controller()
-            if metin:
-                controller.type(metin)
-            for _ in range(enter_adet):
-                controller.press(keyboard.Key.enter)
-                controller.release(keyboard.Key.enter)
-            for _ in range(tab_adet):
-                controller.press(keyboard.Key.tab)
-                controller.release(keyboard.Key.tab)
-        except Exception as exc:
-            logger.error("[Auto-Type] Metin gönderilemedi: %s", exc)
 
     def panoya_ve_dosyaya_aktar(self, metin):
         """Notları kaydeder ve panoyu ezmeden doğrudan Unicode karakter olarak yazar."""
