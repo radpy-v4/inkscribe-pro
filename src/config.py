@@ -118,6 +118,7 @@ class ConfigManager:
         self.ai_onay_verildi = False
         self.ai_consent_gosterildi = False
         self.titreme_filtresi_aktif = True
+        self.ink_turkce_sezgisi_aktif = False   # Varsayılan kapalı ('sis' -> 'şiş' yanlış pozitiflerini önlemek için)
         self.navigasyon_jestleri_aktif = False  # Varsayılan kapalı (el yazısı harfleriyle karışmaması için)
         self.karalama_silme_aktif = True        # Karalama ile silme (güvenli jest)
         self.hotkey_toggle = "<ctrl>+<alt>+n"
@@ -190,6 +191,7 @@ class ConfigManager:
                         self.ai_onay_verildi = bool(cfg.get("ai_onay_verildi", self.ai_onay_verildi))
                         self.ai_consent_gosterildi = cfg.get("ai_consent_gosterildi", self.ai_consent_gosterildi)
                         self.titreme_filtresi_aktif = bool(cfg.get("titreme_filtresi_aktif", self.titreme_filtresi_aktif))
+                        self.ink_turkce_sezgisi_aktif = bool(cfg.get("ink_turkce_sezgisi_aktif", self.ink_turkce_sezgisi_aktif))
                         self.navigasyon_jestleri_aktif = bool(cfg.get("navigasyon_jestleri_aktif", self.navigasyon_jestleri_aktif))
                         self.karalama_silme_aktif = bool(cfg.get("karalama_silme_aktif", self.karalama_silme_aktif))
 
@@ -278,6 +280,7 @@ class ConfigManager:
                 "ai_onay_verildi": self.ai_onay_verildi,
                 "ai_consent_gosterildi": self.ai_consent_gosterildi,
                 "titreme_filtresi_aktif": self.titreme_filtresi_aktif,
+                "ink_turkce_sezgisi_aktif": self.ink_turkce_sezgisi_aktif,
                 "navigasyon_jestleri_aktif": self.navigasyon_jestleri_aktif,
                 "karalama_silme_aktif": self.karalama_silme_aktif,
                 "onboarding_gosterildi": self.onboarding_gosterildi,

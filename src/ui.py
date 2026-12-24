@@ -321,9 +321,9 @@ class ArkaPlanNotDonusturucu:
         controller.noactivate_kaldir()
 
     def mevcut_boyut(self):
-        if self.tam_ekran_mi:
+        if getattr(self, "tam_ekran_mi", False):
             return self.ekran_genislik, self.ekran_yukseklik
-        return self.pad_genislik, self.pad_yukseklik
+        return getattr(self, "pad_genislik", 880), getattr(self, "pad_yukseklik", 420)
 
     def pencere_boyutunu_guncelle(self):
         if self.tam_ekran_mi:
@@ -363,8 +363,9 @@ class ArkaPlanNotDonusturucu:
         w, h = self.mevcut_boyut()
         img = Image.new("RGB", (w, h), "white")
         draw = ImageDraw.Draw(img)
-        cizgi_w = 3 if not self.tam_ekran_mi else 5
-        r = 1.5 if not self.tam_ekran_mi else 2.5
+        tam_ekran = getattr(self, "tam_ekran_mi", False)
+        cizgi_w = 3 if not tam_ekran else 5
+        r = 1.5 if not tam_ekran else 2.5
         for pts in stroke_listesi:
             if not pts:
                 continue
@@ -387,10 +388,10 @@ class ArkaPlanNotDonusturucu:
             return [[Point(float(p.x) * sx, float(p.y) * sy) for p in stroke] for stroke in strokes]
 
         self.tum_stroke_noktalari = scale_strokes(self.tum_stroke_noktalari)
-        self.aktif_noktalar = [Point(float(p.x) * sx, float(p.y) * sy) for p in self.aktif_noktalar]
-        if self.son_x is not None:
+        self.aktif_noktalar = [Point(float(p.x) * sx, float(p.y) * sy) for p in getattr(self, "aktif_noktalar", [])]
+        if getattr(self, "son_x", None) is not None:
             self.son_x = float(self.son_x) * sx
-        if self.son_y is not None:
+        if getattr(self, "son_y", None) is not None:
             self.son_y = float(self.son_y) * sy
 
     def _cizimleri_yeniden_olustur(self):
@@ -399,8 +400,9 @@ class ArkaPlanNotDonusturucu:
         self.draw = ImageDraw.Draw(self.image)
         self.canvas.delete("cizim")
         self.canvas.delete("stroke_current")
-        line_width = 3 if not self.tam_ekran_mi else 5
-        radius = 1.5 if not self.tam_ekran_mi else 2.5
+        tam_ekran = getattr(self, "tam_ekran_mi", False)
+        line_width = 3 if not tam_ekran else 5
+        radius = 1.5 if not tam_ekran else 2.5
         for points in self.tum_stroke_noktalari:
             if len(points) == 1:
                 p = points[0]
@@ -412,14 +414,14 @@ class ArkaPlanNotDonusturucu:
                                         capstyle=tk.ROUND, joinstyle=tk.ROUND,
                                         smooth=True, tags="cizim")
         self.stroke_container = inking.InkStrokeContainer() if inking else None
-        if self.stroke_container and self.stroke_builder:
+        if self.stroke_container and getattr(self, "stroke_builder", None):
             for points in self.tum_stroke_noktalari:
                 try:
                     self.stroke_container.add_stroke(self.stroke_builder.create_stroke(points))
                 except Exception as exc:
                     logger.warning("[Ink] Vuruş yeniden oluşturulamadı: %s", exc)
         self.cizim_yapildi = bool(self.tum_stroke_noktalari)
-        if self.yazma_modu_aktif:
+        if getattr(self, "yazma_modu_aktif", False):
             self.butonlari_ciz()
 
     def toggle_tam_ekran(self):
@@ -642,55 +644,64 @@ class ArkaPlanNotDonusturucu:
         if self.yazma_modu_aktif:
             self.butonlari_ciz()
 
+    def _son_aktif_vurusu_geri_al(self):
+        """Tuvaldeki son çizim vuruşunu siler ve zamanlayıcıyı günceller."""
+        self.tum_stroke_noktalari.pop()
+        self._cizimleri_yeniden_olustur()
+        if not self.tum_stroke_noktalari:
+            self.cizim_yapildi = False
+            if getattr(self, "debounce_timer_id", None):
+                try:
+                    self.root.after_cancel(self.debounce_timer_id)
+                except Exception:
+                    pass
+                self.debounce_timer_id = None
+        else:
+            self._debounce_kur()
+        self.alt_cubuk_gecici_mesaj("↶ Son çizgi geri alındı.")
+        logger.info(">> [Geri Al] Tuvaldeki son çizim vuruşu geri alındı.")
+
+    def _son_silinen_onbellegi_guncelle(self):
+        if self.undo_yigin:
+            self.son_silinen_resim = self.undo_yigin[-1][0].copy()
+            self.son_silinen_stroke_noktalari = [list(pts) for pts in self.undo_yigin[-1][1]]
+        else:
+            self.son_silinen_resim = None
+            self.son_silinen_stroke_noktalari = []
+
     def geri_al(self):
-        """Geri alma yığınındaki en son silinen çizimi kurtarır."""
-        if self.cizim_yapildi and not getattr(self, 'undo_yigin', None):
-            self.alt_cubuk_gecici_mesaj("⚠️ Tuvalde çizim varken geri alınamaz! Önce temizleyin.")
-            logger.info(">> [Geri Al Engellendi] Tuvalde aktif çizim varken geri alma yapılamaz.")
+        """Aktif vuruş varsa son vuruşu siler; tuval boşsa yığındaki son silinen çizimi geri yükler."""
+        if self.cizim_yapildi and getattr(self, "tum_stroke_noktalari", None):
+            self._son_aktif_vurusu_geri_al()
             return
 
-        if getattr(self, 'undo_yigin', None):
-            manager = getattr(self, "undo_manager", None)
-            if manager is not None:
-                snapshot = manager.pop()
-                self.undo_yigin = list(manager.snapshots)
-            else:
-                snapshot = self.undo_yigin.pop()
-            if snapshot is None:
-                self.alt_cubuk_gecici_mesaj("⚠️ Geri alınacak çizim bulunamadı.")
-                return
-            self.image, strokes = snapshot
-            self.image = self.image.copy()
-            self.draw = ImageDraw.Draw(self.image)
-            self.canvas.delete("all")
-            self.canvas_bg_photo = ImageTk.PhotoImage(self.image)
-            self.canvas.create_image(0, 0, image=self.canvas_bg_photo, anchor="nw")
-
-            if inking and self.stroke_builder:
-                self.stroke_container = inking.InkStrokeContainer()
-                self.tum_stroke_noktalari = [list(pts) for pts in strokes]
-                for pts in self.tum_stroke_noktalari:
-                    try:
-                        stroke = self.stroke_builder.create_stroke(pts)
-                        self.stroke_container.add_stroke(stroke)
-                    except Exception:
-                        pass
-            else:
-                self.stroke_container = None
-                self.tum_stroke_noktalari = [list(pts) for pts in strokes]
-
-            self.cizim_yapildi = True
-            self.son_yazma_zamani = time.time()
-            if self.undo_yigin:
-                self.son_silinen_resim = self.undo_yigin[-1][0].copy()
-                self.son_silinen_stroke_noktalari = [list(pts) for pts in self.undo_yigin[-1][1]]
-            else:
-                self.son_silinen_resim = None
-                self.son_silinen_stroke_noktalari = []
-            self.butonlari_ciz()
-            logger.info(">> [Geri Alındı] Yığındaki son çizim tuvale geri yüklendi.")
-        else:
+        if not getattr(self, "undo_yigin", None):
             self.alt_cubuk_gecici_mesaj("⚠️ Geri alınacak çizim bulunamadı.")
+            return
+
+        manager = getattr(self, "undo_manager", None)
+        if manager is not None:
+            snapshot = manager.pop()
+            self.undo_yigin = list(manager.snapshots)
+        else:
+            snapshot = self.undo_yigin.pop()
+        if snapshot is None:
+            self.alt_cubuk_gecici_mesaj("⚠️ Geri alınacak çizim bulunamadı.")
+            return
+
+        snap_image, strokes = snapshot
+        self.tum_stroke_noktalari = [list(pts) for pts in strokes]
+        self.aktif_noktalar = []
+        mevcut_boyut = self.mevcut_boyut()
+        if snap_image is not None and snap_image.size != mevcut_boyut:
+            self._olcekle_noktalari(snap_image.size, mevcut_boyut)
+
+        self._cizimleri_yeniden_olustur()
+        self.son_yazma_zamani = time.time()
+        self._son_silinen_onbellegi_guncelle()
+        if self.cizim_yapildi:
+            self._debounce_kur()
+        logger.info(">> [Geri Alındı] Yığındaki son çizim tuvale geri yüklendi.")
 
     def butonlari_ciz(self):
         self.canvas.delete("ui_buton")
@@ -1094,13 +1105,114 @@ class ArkaPlanNotDonusturucu:
         self.son_x, self.son_y = pt.x, pt.y
         self.son_yazma_zamani = time.time()
 
+    @staticmethod
+    def _stroke_bbox_kesisiyor_mu(stroke_pts, kutu):
+        if not stroke_pts:
+            return False
+        kx1, ky1, kx2, ky2 = kutu
+        xs = [p.x for p in stroke_pts]
+        ys = [p.y for p in stroke_pts]
+        return not (max(xs) < kx1 or min(xs) > kx2 or max(ys) < ky1 or min(ys) > ky2)
+
+    def _jest_izini_temizle(self):
+        self.canvas.delete("stroke_current")
+        self.aktif_noktalar = []
+        self.image = self.stroke_noktalarindan_resim_uret(self.tum_stroke_noktalari)
+        self.draw = ImageDraw.Draw(self.image)
+
+    def _jest_karalama_isle(self):
+        if not getattr(self.config, 'karalama_silme_aktif', True) or not karalama_jesti_mi(self.aktif_noktalar):
+            return False
+
+        pad = 6.0 * getattr(self, 'dpi_scale', 1.0)
+        xs = [p.x for p in self.aktif_noktalar]
+        ys = [p.y for p in self.aktif_noktalar]
+        kutu = (min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)
+        self.canvas.delete("stroke_current")
+
+        if self.tum_stroke_noktalari:
+            kalan = [s for s in self.tum_stroke_noktalari if not self._stroke_bbox_kesisiyor_mu(s, kutu)]
+            silinen_sayisi = len(self.tum_stroke_noktalari) - len(kalan)
+            if 0 < silinen_sayisi < len(self.tum_stroke_noktalari):
+                resim = self.stroke_noktalarindan_resim_uret(self.tum_stroke_noktalari)
+                self.undo_yigina_ekle(resim, self.tum_stroke_noktalari)
+                self.aktif_noktalar = []
+                self.tum_stroke_noktalari = kalan
+                self._cizimleri_yeniden_olustur()
+                self._debounce_kur()
+                logger.info(f">> [JEST] Karalama: Kesişen {silinen_sayisi} çizgi silindi.")
+                return True
+
+        logger.info(">> [JEST] Karalama: Ekran temizlendi! (Geri almak için ↶ butonu)")
+        self.aktif_noktalar = []
+        self.ekrani_temizle(yedekle=True)
+        return True
+
+    def _bos_tuvalde_yeni_satir_uygula(self):
+        self.bekleyen_yeni_satir += 1
+        adet = self.bekleyen_yeni_satir
+        self.bekleyen_yeni_satir = 0
+        hedef = getattr(self, 'cikis_hedefi', 'cift')
+        if hedef in ("cift", "txt"):
+            for _ in range(adet):
+                self.storage.yeni_satir_ekle()
+        if hedef in ("cift", "ekran"):
+            threading.Thread(target=self._arka_planda_enter_bas, args=(adet,), daemon=True).start()
+        self.ekrani_temizle(yedekle=False)
+
+    def _jest_enter_isle(self, gecen_sure, scale):
+        if enter_kancasi_jesti_mi(self.aktif_noktalar, gecen_sure, scale=scale):
+            jest_adi = "Enter Kancası (↵)"
+        elif dikey_cizgi_jesti_mi(self.aktif_noktalar, gecen_sure, dy_min=int(70 * scale), dx_max=int(45 * scale)):
+            jest_adi = "Dikey Çizgi"
+        else:
+            return False
+
+        logger.info(f">> [JEST] {jest_adi}: Enter (Yeni Satır)!")
+        self._jest_izini_temizle()
+        if self.isleniyor:
+            self.bekleyen_yeni_satir += 1
+            logger.info(f">> [JEST] Dönüşüm sürerken {jest_adi}: Yeni satır kuyruğa eklendi.")
+        elif self.tum_stroke_noktalari:
+            self.bekleyen_yeni_satir += 1
+            logger.info(f">> [JEST] Yazılmış metin tespit edildi; önce metin dönüştürülecek, ardından {jest_adi} basılacak.")
+            self.tetikle_donusturme()
+        else:
+            self._bos_tuvalde_yeni_satir_uygula()
+        return True
+
+    def _jest_geri_al_isle(self, gecen_sure, scale):
+        if not sagdan_sola_cizgi_jesti_mi(self.aktif_noktalar, gecen_sure, scale=scale):
+            return False
+
+        logger.info(">> [JEST] Sağdan Sola Çizgi (←): Geri Al (Undo)!")
+        self._jest_izini_temizle()
+        if self.tum_stroke_noktalari or getattr(self, 'undo_yigin', None) or getattr(self, 'son_silinen_resim', None):
+            self.geri_al()
+        else:
+            self._arka_planda_ctrl_z_bas()
+        return True
+
+    def _jest_tab_isle(self, gecen_sure, scale):
+        if not soldan_saga_cizgi_jesti_mi(self.aktif_noktalar, gecen_sure, scale=scale):
+            return False
+
+        logger.info(">> [JEST] Soldan Sağa Çizgi (→): Tab Tuşu!")
+        self._jest_izini_temizle()
+        if self.isleniyor:
+            self.bekleyen_tab += 1
+            logger.info(">> [JEST] Dönüşüm sürerken Tab: Kuyruğa eklendi.")
+        elif self.tum_stroke_noktalari:
+            self.bekleyen_tab += 1
+            logger.info(">> [JEST] Yazılmış metin tespit edildi; önce metin dönüştürülecek, ardından Tab basılacak.")
+            self.tetikle_donusturme()
+        else:
+            threading.Thread(target=self._arka_planda_tab_bas, args=(1,), daemon=True).start()
+            self.alt_cubuk_gecici_mesaj("⇥ Tab tuşu basıldı.")
+        return True
+
     def jestleri_kontrol_et(self):
-        # 1. Karalama ile Silme Jesti (Scratch-out - Her zaman güvenli jest)
-        if getattr(self.config, 'karalama_silme_aktif', True) and karalama_jesti_mi(self.aktif_noktalar):
-            logger.info(">> [JEST] Karalama: Ekran temizlendi! (Geri almak için ↶ butonu)")
-            self.canvas.delete("stroke_current")
-            self.aktif_noktalar = []
-            self.ekrani_temizle(yedekle=True)
+        if self._jest_karalama_isle():
             return True
 
         # Gezinme jestleri (Enter ↵, Tab ⇥, Geri Al ←) el yazısı harfleriyle ('S', 'l', '1', '-')
@@ -1109,125 +1221,12 @@ class ArkaPlanNotDonusturucu:
             return False
 
         gecen_sure = time.time() - self.stroke_baslangic_zamani
-
-        # 2. Enter / Yeni Satır Jesti (Öncelikli: Enter Kancası ↵, Yedek: Dikey Fiske)
         scale = getattr(self, 'dpi_scale', 1.0)
-        dy_min = int(70 * scale)
-        dx_max = int(45 * scale)
-
-        enter_tetiklendi = False
-        jest_adi = ""
-
-        if enter_kancasi_jesti_mi(self.aktif_noktalar, gecen_sure, scale=scale):
-            enter_tetiklendi = True
-            jest_adi = "Enter Kancası (↵)"
-        elif dikey_cizgi_jesti_mi(self.aktif_noktalar, gecen_sure, dy_min=dy_min, dx_max=dx_max):
-            enter_tetiklendi = True
-            jest_adi = "Dikey Çizgi"
-
-        if enter_tetiklendi:
-            logger.info(f">> [JEST] {jest_adi}: Enter (Yeni Satır)!")
-            self.canvas.delete("stroke_current")
-            self.aktif_noktalar = []
-
-            # Görüntüdeki jest izini derhal sil ve yalnızca onaylanmış vuruşları koru
-            self.image = self.stroke_noktalarindan_resim_uret(self.tum_stroke_noktalari)
-            self.draw = ImageDraw.Draw(self.image)
-
-            onceki_yazi_var = bool(self.tum_stroke_noktalari)
-
-            if self.isleniyor:
-                # Arka planda dönüşüm sürerken jest çekildi: sadece yeni satırı sıraya al
-                self.bekleyen_yeni_satir += 1
-                logger.info(f">> [JEST] Dönüşüm sürerken {jest_adi}: Yeni satır kuyruğa eklendi.")
-                return True
-
-            if onceki_yazi_var:
-                # Tuvalde halihazırda yazılmış metin var:
-                self.bekleyen_yeni_satir += 1
-                logger.info(f">> [JEST] Yazılmış metin tespit edildi; önce metin dönüştürülecek, ardından {jest_adi} basılacak.")
-                self.tetikle_donusturme()
-            else:
-                # Tuval boştu: doğrudan yeni satır ekle ve hedef pencereye Enter bas
-                self.bekleyen_yeni_satir += 1
-                adet = self.bekleyen_yeni_satir
-                self.bekleyen_yeni_satir = 0
-                yaz_ekrana = getattr(self, 'cikis_hedefi', 'cift') in ("cift", "ekran")
-                kaydet_txt = getattr(self, 'cikis_hedefi', 'cift') in ("cift", "txt")
-                if kaydet_txt:
-                    for _ in range(adet):
-                        self.storage.yeni_satir_ekle()
-                if yaz_ekrana:
-                    threading.Thread(target=self._arka_planda_enter_bas, args=(adet,), daemon=True).start()
-                self.ekrani_temizle(yedekle=False)
-
-            return True
-
-        # 2. Geri Al Jesti (Sağdan Sola Yatay Çizgi ←)
-        if sagdan_sola_cizgi_jesti_mi(self.aktif_noktalar, gecen_sure, scale=scale):
-            logger.info(">> [JEST] Sağdan Sola Çizgi (←): Geri Al (Undo)!")
-            self.canvas.delete("stroke_current")
-            self.aktif_noktalar = []
-
-            # Görüntüdeki jest izini sil
-            self.image = self.stroke_noktalarindan_resim_uret(self.tum_stroke_noktalari)
-            self.draw = ImageDraw.Draw(self.image)
-
-            # Durum 1: Tuvalde aktif çizim varsa son vuruşu geri al
-            if self.tum_stroke_noktalari:
-                self.tum_stroke_noktalari.pop()
-                self._cizimleri_yeniden_olustur()
-
-                if not self.tum_stroke_noktalari:
-                    self.cizim_yapildi = False
-                    if self.debounce_timer_id:
-                        try:
-                            self.root.after_cancel(self.debounce_timer_id)
-                        except Exception:
-                            pass
-                        self.debounce_timer_id = None
-                else:
-                    self._debounce_kur()
-
-                self.alt_cubuk_gecici_mesaj("↶ Son çizgi geri alındı.")
-                logger.info(">> [Geri Al] Tuvaldeki son çizim vuruşu geri alındı.")
-                return True
-
-            # Durum 2: Tuvalde aktif çizim yoksa silinmiş çizimi geri yükle
-            if getattr(self, 'son_silinen_resim', None):
-                self.geri_al()
-            else:
-                self._arka_planda_ctrl_z_bas()
-
-            return True
-
-        # 3. Tab Jesti (Soldan Sağa Yatay Çizgi →)
-        if soldan_saga_cizgi_jesti_mi(self.aktif_noktalar, gecen_sure, scale=scale):
-            logger.info(">> [JEST] Soldan Sağa Çizgi (→): Tab Tuşu!")
-            self.canvas.delete("stroke_current")
-            self.aktif_noktalar = []
-
-            self.image = self.stroke_noktalarindan_resim_uret(self.tum_stroke_noktalari)
-            self.draw = ImageDraw.Draw(self.image)
-
-            onceki_yazi_var = bool(self.tum_stroke_noktalari)
-
-            if self.isleniyor:
-                self.bekleyen_tab += 1
-                logger.info(">> [JEST] Dönüşüm sürerken Tab: Kuyruğa eklendi.")
-                return True
-
-            if onceki_yazi_var:
-                self.bekleyen_tab += 1
-                logger.info(">> [JEST] Yazılmış metin tespit edildi; önce metin dönüştürülecek, ardından Tab basılacak.")
-                self.tetikle_donusturme()
-            else:
-                threading.Thread(target=self._arka_planda_tab_bas, args=(1,), daemon=True).start()
-                self.alt_cubuk_gecici_mesaj("⇥ Tab tuşu basıldı.")
-
-            return True
-
-        return False
+        return (
+            self._jest_enter_isle(gecen_sure, scale)
+            or self._jest_geri_al_isle(gecen_sure, scale)
+            or self._jest_tab_isle(gecen_sure, scale)
+        )
 
     def fare_birakildi(self, event):
         if self.boyutlandiriliyor:
@@ -1286,19 +1285,20 @@ class ArkaPlanNotDonusturucu:
 
     def _debounce_kur(self):
         """Çizim yapılmışsa ve arka planda aktif dönüşüm yoksa otomatik dönüştürme zamanlayıcısını kurar."""
-        if self.debounce_timer_id:
+        if getattr(self, "debounce_timer_id", None):
             try:
                 self.root.after_cancel(self.debounce_timer_id)
             except Exception:
                 pass
             self.debounce_timer_id = None
 
-        if self.cizim_yapildi and not self.isleniyor:
-            if self.bekleme_suresi <= 0.05:
+        if self.cizim_yapildi and not getattr(self, "isleniyor", False):
+            bekleme = getattr(self, "bekleme_suresi", 2.5)
+            if bekleme <= 0.05:
                 # Manuel mod: otomatik dönüştürme zamanlayıcısı kurulmaz, [↵ Gönder] beklenir
                 return
             gecen = time.time() - getattr(self, 'son_yazma_zamani', time.time())
-            kalan_ms = int(max(0.06, self.bekleme_suresi - gecen) * 1000)
+            kalan_ms = int(max(0.06, bekleme - gecen) * 1000)
             self.debounce_timer_id = self.root.after(
                 kalan_ms, self._otomatik_donustur_tetikle
             )
@@ -1354,7 +1354,7 @@ class ArkaPlanNotDonusturucu:
         metin_bulundu = False
         try:
             pad = 20
-            w, h = self.mevcut_boyut()
+            w, h = resim.size
             crop_area = (
                 max(0, bbox[0] - pad),
                 max(0, bbox[1] - pad),

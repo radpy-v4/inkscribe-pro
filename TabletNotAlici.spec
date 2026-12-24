@@ -25,6 +25,12 @@ datas += tmp_ret[0]
 binaries += tmp_ret[1]
 hiddenimports += tmp_ret[2]
 
+# Keyring (Windows Credential Manager API Key Storage)
+tmp_ret = collect_all('keyring')
+datas += tmp_ret[0]
+binaries += tmp_ret[1]
+hiddenimports += tmp_ret[2]
+
 # WinRT Native API (Windows Ink & OCR)
 try:
     import winrt
@@ -71,6 +77,9 @@ hiddenimports += [
     'queue',
     'pynput.keyboard._win32',
     'pynput.mouse._win32',
+    'keyring',
+    'keyring.backends',
+    'keyring.backends.Windows',
 ]
 
 a = Analysis(

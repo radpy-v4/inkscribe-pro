@@ -15,6 +15,7 @@
     "hotkey_output_mode": "<ctrl>+<alt>+o",
     "ai_modu_aktif": true,
     "titreme_filtresi_aktif": true,
+    "ink_turkce_sezgisi_aktif": false,
     "aciklama": "ai_modu_aktif true iken Gemini Vision modeli kullanılır. cikis_hedefi: 'cift' (ekran+txt), 'ekran' (sadece imleç), 'txt' (sadece defter)."
 }
 

@@ -136,23 +136,121 @@ class TestSafetyFixes(unittest.TestCase):
         self.assertEqual(len(app.undo_yigin), 20)
 
     def test_undo_can_restore_while_canvas_is_marked_drawn(self):
+        pt1 = type("Point", (), {"x": 4.0, "y": 5.0})()
+        pt2 = type("Point", (), {"x": 12.0, "y": 15.0})()
         app = object.__new__(SafeArkaPlanNotDonusturucu)
         app.cizim_yapildi = True
-        app.undo_yigin = [(Image.new("RGB", (20, 20), "white"), [])]
+        app.pad_genislik = 20
+        app.pad_yukseklik = 20
+        app.tam_ekran_mi = False
+        app.yazma_modu_aktif = True
+        app.isleniyor = False
+        app.bekleme_suresi = 2.5
+        app.debounce_timer_id = None
+        app.undo_yigin = [(Image.new("RGB", (20, 20), "white"), [[pt1, pt2]])]
         app.root = MagicMock()
         app.canvas = MagicMock()
         app.draw = None
-        app.canvas_bg_photo = None
         app.stroke_builder = None
         app.tum_stroke_noktalari = []
+        app.aktif_noktalar = []
         app.stroke_container = None
         app.son_yazma_zamani = 0
         app.butonlari_ciz = MagicMock()
         app.alt_cubuk_gecici_mesaj = MagicMock()
-        with patch("src.ui.ImageTk.PhotoImage", return_value=MagicMock()):
-            app.geri_al()
+        app.geri_al()
         self.assertTrue(app.cizim_yapildi)
         self.assertEqual(app.undo_yigin, [])
+        app.canvas.create_image.assert_not_called()
+        app.canvas.create_line.assert_called_once()
+        self.assertTrue(app.root.after.called)
+
+    def test_undo_with_active_strokes_pops_stroke_without_overwriting_snapshot(self):
+        pt1 = type("Point", (), {"x": 5.0, "y": 5.0})()
+        pt2 = type("Point", (), {"x": 15.0, "y": 15.0})()
+        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app.cizim_yapildi = True
+        app.pad_genislik = 40
+        app.pad_yukseklik = 40
+        app.tam_ekran_mi = False
+        app.yazma_modu_aktif = True
+        app.isleniyor = False
+        app.bekleme_suresi = 2.5
+        app.debounce_timer_id = None
+        app.undo_yigin = [(Image.new("RGB", (40, 40), "white"), [[pt1, pt2]])]
+        app.tum_stroke_noktalari = [[pt1, pt2], [pt2, pt1]]
+        app.aktif_noktalar = []
+        app.root = MagicMock()
+        app.canvas = MagicMock()
+        app.stroke_builder = None
+        app.stroke_container = None
+        app.butonlari_ciz = MagicMock()
+        app.alt_cubuk_gecici_mesaj = MagicMock()
+
+        app.geri_al()
+        # Yalnızca son aktif vuruş silinmeli; undo_yigin bozulmamalı
+        self.assertEqual(len(app.tum_stroke_noktalari), 1)
+        self.assertEqual(len(app.undo_yigin), 1)
+        self.assertTrue(app.cizim_yapildi)
+
+    def test_background_crop_uses_copied_image_size_on_mode_switch(self):
+        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        # Tam ekran (1920x1080) görüntüsü kopyalandıktan sonra pencere mini pede (880x420) düşmüş olsun
+        app.tam_ekran_mi = False
+        app.pad_genislik = 880
+        app.pad_yukseklik = 420
+        app.config = MagicMock()
+        app.engine = MagicMock()
+        app.engine.recognize.return_value = "Sag Alt Not"
+        app.run_on_ui = MagicMock()
+
+        tam_ekran_resmi = Image.new("RGB", (1920, 1080), "white")
+        sag_alt_bbox = (1200, 600, 1500, 720)
+        app.metne_donustur(None, tam_ekran_resmi, sag_alt_bbox)
+
+        app.engine.recognize.assert_called_once()
+        kirpilmis = app.engine.recognize.call_args.args[1]
+        self.assertGreater(kirpilmis.size[0], 0)
+        self.assertGreater(kirpilmis.size[1], 0)
+
+    def test_input_injector_serializes_concurrent_writes(self):
+        import threading
+        import time as _time
+
+        events = []
+        barrier = threading.Barrier(2)
+
+        class FakeController:
+            def type(self, text):
+                for ch in text:
+                    events.append(ch)
+                    _time.sleep(0.004)
+
+            def press(self, key):
+                pass
+
+            def release(self, key):
+                pass
+
+        keyboard = MagicMock()
+        keyboard.Controller.side_effect = FakeController
+        user32 = MagicMock()
+        user32.IsWindow.return_value = True
+        user32.GetForegroundWindow.return_value = 101
+        injector = InputInjector(keyboard, user32)
+
+        def worker(word):
+            barrier.wait()
+            injector.yaz(word, 101)
+
+        t1 = threading.Thread(target=worker, args=("AAAA",))
+        t2 = threading.Thread(target=worker, args=("BBBB",))
+        t1.start()
+        t2.start()
+        t1.join()
+        t2.join()
+        joined = "".join(events)
+        self.assertIn(joined, ("AAAABBBB", "BBBBAAAA"))
 
     def test_ai_consent_defaults_to_no_and_denial_keeps_ai_off(self):
         app = object.__new__(SafeArkaPlanNotDonusturucu)

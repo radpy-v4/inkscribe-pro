@@ -828,6 +828,42 @@ class TestInkSessionJestAkisi(unittest.TestCase):
         app.bekleme_suresi_ayarla(0.0)
         self.assertAlmostEqual(app.bekleme_suresi, 0.0)
 
+    def test_karalama_jesti_yalnizca_kesisen_vurusu_siler(self):
+        """Karalama kutusuyla kesişen vuruş silinmeli, uzaktaki diğer vuruşlar korunmalı."""
+        app = self._olustur_gercek_app()
+        app.config.karalama_silme_aktif = True
+        app.undo_yigin = []
+        sol_kelime = [Point(20, 50), Point(40, 55), Point(60, 50)]
+        sag_kelime = [Point(300, 100), Point(330, 105), Point(360, 100)]
+        app.tum_stroke_noktalari = [sol_kelime, sag_kelime]
+        app.cizim_yapildi = True
+
+        # Yalnızca sağdaki kelimenin (x=290..386) üzerinde ileri-geri karalama
+        karalama = []
+        x = 300
+        yon = 1
+        for _ in range(8):
+            for _ in range(3):
+                x += yon * 12
+                karalama.append(Point(x, 102))
+            yon *= -1
+        app.aktif_noktalar = karalama
+
+        self.assertTrue(app.jestleri_kontrol_et())
+        self.assertEqual(len(app.tum_stroke_noktalari), 1)
+        self.assertEqual(app.tum_stroke_noktalari[0][0].x, 20)
+        self.assertTrue(app.cizim_yapildi)
+        self.assertEqual(len(app.undo_yigin), 1)
+
+    def test_windows_ink_turkce_sezgisi_varsayilan_kapali(self):
+        """WindowsInkRecognizer._aday_sec varsayılan olarak 1. adayı ('sis') korumalı; sezgi açıkken eşit uzunluklu 2. adayı seçebilmeli."""
+        from src.engine import WindowsInkRecognizer
+        adaylar = ["sis", "şiş", "süs"]
+        self.assertEqual(WindowsInkRecognizer._aday_sec(adaylar, turkce_sezgi=False), "sis")
+        self.assertEqual(WindowsInkRecognizer._aday_sec(adaylar, turkce_sezgi=True), "şiş")
+        # Farklı uzunluktaki alakasız 2. aday seçilmemeli
+        self.assertEqual(WindowsInkRecognizer._aday_sec(["on", "öğrenci"], turkce_sezgi=True), "on")
+
 
 if __name__ == "__main__":
     unittest.main()
