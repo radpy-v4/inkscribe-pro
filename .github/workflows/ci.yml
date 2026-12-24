@@ -59,7 +59,7 @@ jobs:
           }
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TabletNotAlici-Windows-x64
           path: dist/TabletNotAlici.exe
