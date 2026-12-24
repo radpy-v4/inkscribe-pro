@@ -24,10 +24,14 @@ ders_notlari.txt
 yapilacaklar.txt
 fikirler.txt
 
-# Drawing / debug images
-*.png
-*.jpg
-*.jpeg
+# Temporary drawing / debug images (allow repo docs/assets screenshots)
+debug_*.png
+debug_*.jpg
+debug_*.jpeg
+!docs/**/*.png
+!docs/**/*.jpg
+!assets/**/*.png
+!assets/**/*.jpg
 
 # IDE & editor settings
 .vscode/

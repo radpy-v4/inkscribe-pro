@@ -1,16 +1,25 @@
-"""Win32 window-style helpers for the Tkinter application window."""
+"""Win32 window-style helpers for the PySide6 application window."""
 
 GWL_EXSTYLE = -20
 WS_EX_NOACTIVATE = 0x08000000
 
 
 class WindowStyleController:
-    def __init__(self, root, user32_module):
-        self.root = root
+    """Applies/removes Win32 WS_EX_NOACTIVATE on Qt (or legacy) windows."""
+
+    def __init__(self, window, user32_module):
+        self.window = window
+        self.root = window
         self.user32 = user32_module
 
     def _target_window(self):
-        hwnd = self.root.winfo_id()
+        if self.window is None:
+            return None
+        hwnd = None
+        if hasattr(self.window, "winId"):
+            hwnd = int(self.window.winId())
+        elif hasattr(self.window, "winfo_id"):
+            hwnd = int(self.window.winfo_id())
         if not hwnd:
             return None
         parent = self.user32.GetParent(hwnd)

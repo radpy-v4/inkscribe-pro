@@ -29,6 +29,8 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Run Unit Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           pytest tests/ -v
 
@@ -40,10 +42,17 @@ jobs:
         run: |
           pyinstaller TabletNotAlici.spec
 
-      - name: Verify Executable Exists
+      - name: Verify Executable Exists & Boots Cleanly
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           if (Test-Path "dist/TabletNotAlici.exe") {
             Write-Host "Build Successful: dist/TabletNotAlici.exe exists."
+            .\dist\TabletNotAlici.exe --self-test
+            if ($LASTEXITCODE -ne 0) {
+              Write-Error "Executable self-test failed with code $LASTEXITCODE"
+              exit 1
+            }
           } else {
             Write-Error "Build Failed: dist/TabletNotAlici.exe not found."
             exit 1

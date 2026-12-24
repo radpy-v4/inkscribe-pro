@@ -375,16 +375,40 @@ class TestInkScribeMantik(unittest.TestCase):
             self.assertTrue(os.path.isdir(nb.defterler_dizini))
             self.assertEqual(os.path.dirname(nb.aktif_defter_dosyasi), nb.defterler_dizini)
 
-    def test_config_manager_gecersiz_model_otomatik_yukseltme(self):
-        """Eski model (örn. gemini-1.5-flash) kayıtlıysa ConfigManager otomatik gemini-3.5-flash'a güncellemeli."""
+    def test_config_manager_kullanici_modelini_ezmez(self):
+        """ConfigManager kullanıcının seçtiği modeli yüklerken sessizce ezmemeli; varsayılanlar 2.5-flash ailesi olmalı."""
         with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg_default = ConfigManager(app_dir=tmp_dir)
+            self.assertEqual(cfg_default.gemini_model, "gemini-2.5-flash-lite")
+
             cfg_path = os.path.join(tmp_dir, "config.json")
             with open(cfg_path, "w", encoding="utf-8") as f:
-                json.dump({"gemini_model": "gemini-1.5-flash", "gemini_api_key": "TEST_KEY"}, f)
+                json.dump({"gemini_model": "gemini-2.5-flash", "gemini_api_key": "TEST_KEY"}, f)
 
             cfg = ConfigManager(app_dir=tmp_dir)
-            self.assertEqual(cfg.gemini_model, "gemini-3.5-flash-lite")
+            self.assertEqual(cfg.gemini_model, "gemini-2.5-flash")
             self.assertEqual(cfg.gemini_api_key, "TEST_KEY")
+
+    @patch("urllib.request.urlopen")
+    def test_gemini_modelleri_listele_filtreleme_ve_siralama(self, mock_urlopen):
+        """modelleri_listele yalnızca generateContent destekleyen görsel/metin modellerini flash öncelikli döndürmeli."""
+        resp = MagicMock()
+        resp.read.return_value = json.dumps({
+            "models": [
+                {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+                {"name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-2.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/imagen-3.0-generate", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+            ]
+        }).encode("utf-8")
+        resp.__enter__.return_value = resp
+        mock_urlopen.return_value = resp
+
+        ok, modeller, hata = GeminiVisionRecognizer.modelleri_listele("VALID_KEY")
+        self.assertTrue(ok)
+        self.assertEqual(hata, "")
+        self.assertEqual(modeller, ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"])
 
     def test_config_manager_dinamik_model_listesi_ve_timeout(self):
         """Kullanıcı config.json dosyasından özel model listesi ve timeout okuyabilmeli."""
@@ -517,48 +541,44 @@ class TestInkSessionJestAkisi(unittest.TestCase):
 
     def _olustur_gercek_app(self):
         app = object.__new__(ArkaPlanNotDonusturucu)
-        app.root = MagicMock()
+        app.window = MagicMock()
+        app.root = app.window
         app.canvas = MagicMock()
         app.storage = MagicMock()
         app.config = MagicMock()
+        app.config.basinc_duyarliligi_aktif = True
         app.engine = MagicMock()
         app.tray = MagicMock()
+        app._debounce_timer = MagicMock()
+        app._toast_timer = MagicMock()
 
         app.tam_ekran_mi = False
         app.pad_genislik = 880
         app.pad_yukseklik = 420
         app.pad_x = 20
         app.pad_y = 20
-        app.boyutlandiriliyor = False
-        app.surukleniyor = False
-        app.kalem_basili = False
         app.cizim_yapildi = False
         app.isleniyor = False
         app.yazma_modu_aktif = True
         app.bekleyen_yeni_satir = 0
         app.bekleyen_tab = 0
-        app.debounce_timer_id = None
         app.bekleme_suresi = 0.65
         app.otomatik_enter = False
         app.otomatik_yapistir = True
         app.cikis_hedefi = "cift"
-        app.son_x = None
-        app.son_y = None
-        app.son_yazma_zamani = 0
-        app.stroke_baslangic_zamani = time.time()
+        app.son_yazma_zamani = time.monotonic()
+        app.stroke_baslangic_zamani = time.monotonic()
 
-        app.stroke_builder = None
-        app.stroke_container = None
         app.titreme_filtresi = TitremeFiltresi()
         app.aktif_noktalar = []
         app.tum_stroke_noktalari = []
+        app.undo_yigin = []
+        app._son_gonderilen_resim = None
+        app._son_gonderilen_vuruslar = []
 
-        app.image = Image.new("RGB", (880, 420), "white")
-        app.draw = ImageDraw.Draw(app.image)
-
-        app.buton_tiklandi_mi = MagicMock(return_value=False)
         app.butonlari_ciz = MagicMock()
         app.tamponu_temizle = MagicMock()
+        app.alt_cubuk_gecici_mesaj = MagicMock()
         return app
 
     def test_bos_tuvalde_dikey_cizgi_yeni_satir_ekler_donusturme_cagirmaz(self):
@@ -567,12 +587,11 @@ class TestInkSessionJestAkisi(unittest.TestCase):
         app.tetikle_donusturme = MagicMock()
 
         app.aktif_noktalar = [Point(100, 50), Point(102, 80), Point(103, 110), Point(105, 160), Point(107, 220)]
-        app.stroke_baslangic_zamani = time.time() - 0.15
+        app.stroke_baslangic_zamani = time.monotonic() - 0.15
 
         jest_oldu = app.jestleri_kontrol_et()
 
         self.assertTrue(jest_oldu)
-        app.canvas.delete.assert_any_call("stroke_current")
         app.tetikle_donusturme.assert_not_called()
         app.storage.yeni_satir_ekle.assert_called_once()
 
@@ -585,21 +604,19 @@ class TestInkSessionJestAkisi(unittest.TestCase):
         app.tum_stroke_noktalari = [[Point(10, 10), Point(20, 20)]]
         app.cizim_yapildi = True
 
-        # Jest hareketi aktif noktalara geldi ve fare_hareket gibi draw üzerine çizgi çekti
+        # Jest hareketi aktif noktalara geldi
         app.aktif_noktalar = [Point(100, 50), Point(102, 80), Point(103, 110), Point(105, 160), Point(107, 220)]
-        app.draw.line([100, 50, 107, 220], fill="black", width=3)
-        app.stroke_baslangic_zamani = time.time() - 0.15
+        app.stroke_baslangic_zamani = time.monotonic() - 0.15
 
         jest_oldu = app.jestleri_kontrol_et()
 
         self.assertTrue(jest_oldu)
-        app.canvas.delete.assert_called_with("stroke_current")
         app.tetikle_donusturme.assert_called_once()
         self.assertEqual(app.bekleyen_yeni_satir, 1)
 
-        # Görüntüde dikey çizgi (100, 50 -> 107, 220) OLMAMALI, yalnız tum_stroke_noktalari bulunmalı
-        pixel = app.image.getpixel((105, 160))
-        self.assertEqual(pixel, (255, 255, 255))  # Beyaz olmalı!
+        # Üretilen görüntüde dikey çizgi (100, 50 -> 107, 220) OLMAMALI, yalnız tum_stroke_noktalari bulunmalı
+        resim = app.stroke_noktalarindan_resim_uret(app.tum_stroke_noktalari)
+        self.assertEqual(resim.getpixel((105, 160)), (255, 255, 255))
 
     def test_donusum_surerken_yazilan_kelime_donusum_bitince_debounce_kurar(self):
         """Gerçek ArkaPlanNotDonusturucu: Dönüşüm sırasında yeni kelime yazılırsa, dönüşüm tamamlanınca debounce zamanlayıcısı kurulmalı."""
@@ -607,26 +624,21 @@ class TestInkSessionJestAkisi(unittest.TestCase):
         app.isleniyor = True
 
         # Kullanıcı vuruşu tamamladı
-        app.aktif_noktalar = [Point(50, 50), Point(60, 60), Point(70, 70)]
-        app.kalem_basili = True
-        event = MagicMock()
-        event.x, event.y = 70, 70
-        app.fare_birakildi(event)
+        app._vurus_bitti([Point(50, 50), Point(60, 60), Point(70, 70)], 0.25)
 
         self.assertTrue(app.cizim_yapildi)
-        # Dönüşüm sürdüğü için fare_birakildi zamanlayıcı kuramaz
-        self.assertIsNone(app.debounce_timer_id)
+        # Dönüşüm sürdüğü için zamanlayıcı başlamamalı
+        app._debounce_timer.start.assert_not_called()
 
         # Arka plan dönüşümü tamamlandı ve UI thread'e bilgi geldi:
         app._donusturme_tamamlandi_bos()
 
-        # Artık isleniyor False ve _debounce_kur çalışarak root.after'ı tetikledi!
+        # Artık isleniyor False ve _debounce_kur çalışarak QTimer.start'ı tetikledi!
         self.assertFalse(app.isleniyor)
-        self.assertTrue(app.root.after.called)
-        cagri_ms = app.root.after.call_args[0][0]
+        self.assertTrue(app._debounce_timer.start.called)
+        cagri_ms = app._debounce_timer.start.call_args[0][0]
         self.assertGreaterEqual(cagri_ms, 60)
         self.assertLessEqual(cagri_ms, int(app.bekleme_suresi * 1000))
-        self.assertEqual(app.root.after.call_args[0][1], app._otomatik_donustur_tetikle)
 
     def test_debounce_gecen_sureye_gore_kalan_sureyi_hesaplar(self):
         """Kullanıcı çizimi bitireli 500ms olmuşsa debounce kalan ~150ms kurmalı; süre dolmuşsa en az 60ms kurmalı."""
@@ -636,35 +648,32 @@ class TestInkSessionJestAkisi(unittest.TestCase):
         app.bekleme_suresi = 0.65
 
         # 1. 0.50 saniye önce yazılmış
-        app.son_yazma_zamani = time.time() - 0.50
+        app.son_yazma_zamani = time.monotonic() - 0.50
         app._debounce_kur()
-        cagri_ms = app.root.after.call_args[0][0]
+        cagri_ms = app._debounce_timer.start.call_args[0][0]
         self.assertAlmostEqual(cagri_ms, 150, delta=40)
 
         # 2. 1.0 saniye önce yazılmış (süre çoktan dolmuş)
-        app.son_yazma_zamani = time.time() - 1.0
+        app.son_yazma_zamani = time.monotonic() - 1.0
         app._debounce_kur()
-        cagri_ms_gecikmeli = app.root.after.call_args[0][0]
+        cagri_ms_gecikmeli = app._debounce_timer.start.call_args[0][0]
         self.assertIn(cagri_ms_gecikmeli, (60, 100))
 
     def test_donusum_surerken_dikey_cizgi_cizgiyi_tuvalden_ve_resimden_temizler(self):
-        """Gerçek ArkaPlanNotDonusturucu: Dönüşüm sürerken gelen fiskede hem tuval hem self.image tertemiz kalmalı."""
+        """Gerçek ArkaPlanNotDonusturucu: Dönüşüm sürerken gelen fiskede jest çizgisi tuval vuruşlarına karışmamalı."""
         app = self._olustur_gercek_app()
         app.isleniyor = True
 
         app.aktif_noktalar = [Point(100, 50), Point(102, 80), Point(103, 110), Point(105, 160), Point(107, 220)]
-        app.draw.line([100, 50, 107, 220], fill="black", width=3)
-        app.stroke_baslangic_zamani = time.time() - 0.15
+        app.stroke_baslangic_zamani = time.monotonic() - 0.15
 
         jest_oldu = app.jestleri_kontrol_et()
 
         self.assertTrue(jest_oldu)
-        app.canvas.delete.assert_called_with("stroke_current")
         self.assertEqual(app.bekleyen_yeni_satir, 1)
-
-        # Image üzerindeki dikey çizgi silinmiş olmalı
-        pixel = app.image.getpixel((105, 160))
-        self.assertEqual(pixel, (255, 255, 255))
+        self.assertEqual(app.aktif_noktalar, [])
+        resim = app.stroke_noktalarindan_resim_uret(app.tum_stroke_noktalari)
+        self.assertEqual(resim.getpixel((105, 160)), (255, 255, 255))
 
     def test_titreme_filtresi_mikro_paraziti_yutar(self):
         """Sensörün 1.2 pikselden az mikro titreşimlerinde None dönerek gürültüyü yok etmeli."""

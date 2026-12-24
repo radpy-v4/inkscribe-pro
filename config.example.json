@@ -1,9 +1,9 @@
 {
     "gemini_api_key": "",
-    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_model": "gemini-2.5-flash-lite",
     "model_adaylari": [
-        "gemini-3.5-flash-lite",
-        "gemini-3-flash-preview"
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash"
     ],
     "gemini_timeout": 3.5,
     "gemini_toplam_butce": 6.0,
@@ -15,6 +15,9 @@
     "hotkey_output_mode": "<ctrl>+<alt>+o",
     "ai_modu_aktif": true,
     "titreme_filtresi_aktif": true,
+    "basinc_duyarliligi_aktif": true,
+    "min_basinc_esigi": 0.05,
+    "palm_rejection_aktif": true,
     "ink_turkce_sezgisi_aktif": false,
     "aciklama": "ai_modu_aktif true iken Gemini Vision modeli kullanılır. cikis_hedefi: 'cift' (ekran+txt), 'ekran' (sadece imleç), 'txt' (sadece defter)."
 }

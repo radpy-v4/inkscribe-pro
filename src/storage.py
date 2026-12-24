@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import time
@@ -37,8 +38,25 @@ def metin_ekleme_bicimlendir(metin, aktif_defter_adi, gecen_sure, saat_str="12:0
     return metin if metin.startswith((".", ",", "!", "?", ":", ";")) else f" {metin}"
 
 
+def _dosya_adi_temizle(ad):
+    """Convert a display notebook title into a safe ASCII/Unicode .txt filename."""
+    temiz = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", ad.strip())
+    temiz = temiz.replace("..", "").strip(". ")
+    slug = re.sub(r"\s+", "_", temiz.lower())
+    if not slug:
+        return ""
+    return slug if slug.endswith(".txt") else f"{slug}.txt"
+
+
 class NotebookManager:
-    """Manage multiple text notebooks and note-file operations."""
+    """Manage built-in and user-created text notebooks and note-file operations."""
+
+    _VARSAYILANLAR = (
+        ("Genel", "notlar.txt"),
+        ("Ders Notları", "ders_notlari.txt"),
+        ("Yapılacaklar", "yapilacaklar.txt"),
+        ("Fikirler", "fikirler.txt"),
+    )
 
     def __init__(self, app_dir=APP_DIR):
         self.app_dir = app_dir
@@ -48,16 +66,94 @@ class NotebookManager:
         except Exception as e:
             logger.warning(f"[Storage] defterler dizini oluşturulamadı ({e}), app_dir kullanılacak.")
             self.defterler_dizini = self.app_dir
+
+        self._meta_dosyasi = os.path.join(self.defterler_dizini, ".defterler.json")
         self.defterler = [
-            ("Genel", os.path.join(self.defterler_dizini, "notlar.txt")),
-            ("Ders Notları", os.path.join(self.defterler_dizini, "ders_notlari.txt")),
-            ("Yapılacaklar", os.path.join(self.defterler_dizini, "yapilacaklar.txt")),
-            ("Fikirler", os.path.join(self.defterler_dizini, "fikirler.txt"))
+            (ad, os.path.join(self.defterler_dizini, dosya))
+            for ad, dosya in self._VARSAYILANLAR
         ]
         self._eski_dosyalari_tasi()
+        self._ozel_defterleri_yukle()
         self.aktif_defter_index = 0
-        self.son_kayit_zamani = 0
+        self.son_kayit_zamani = None
         self.son_kayit_tarihi = self._dosyadaki_son_tarihi_bul(self.aktif_defter_dosyasi)
+
+    def _ozel_defterleri_yukle(self):
+        mevcut_dosyalar = {os.path.basename(yol).lower() for _, yol in self.defterler}
+        kayitli_basliklar = {}
+        if os.path.exists(self._meta_dosyasi):
+            try:
+                with open(self._meta_dosyasi, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, list):
+                    for item in data:
+                        if isinstance(item, dict) and item.get("ad") and item.get("dosya"):
+                            dosya_adi = os.path.basename(str(item["dosya"]))
+                            kayitli_basliklar[dosya_adi.lower()] = str(item["ad"])
+                            if dosya_adi.lower() not in mevcut_dosyalar:
+                                self.defterler.append((str(item["ad"]), os.path.join(self.defterler_dizini, dosya_adi)))
+                                mevcut_dosyalar.add(dosya_adi.lower())
+            except Exception as e:
+                logger.warning(f"[Storage] Özel defter meta verisi okunamadı: {e}")
+
+        # Klasöre elle eklenmiş diğer .txt defterlerini de keşfet
+        try:
+            for entry in sorted(os.listdir(self.defterler_dizini)):
+                lower = entry.lower()
+                if not lower.endswith(".txt") or lower in mevcut_dosyalar:
+                    continue
+                tam_yol = os.path.join(self.defterler_dizini, entry)
+                if os.path.isfile(tam_yol):
+                    baslik = kayitli_basliklar.get(lower) or os.path.splitext(entry)[0].replace("_", " ").title()
+                    self.defterler.append((baslik, tam_yol))
+                    mevcut_dosyalar.add(lower)
+        except Exception:
+            pass
+
+    def _ozel_defterleri_kaydet(self):
+        varsayilan_adlar = {dosya.lower() for _, dosya in self._VARSAYILANLAR}
+        ozeller = [
+            {"ad": ad, "dosya": os.path.basename(yol)}
+            for ad, yol in self.defterler
+            if os.path.basename(yol).lower() not in varsayilan_adlar
+        ]
+        try:
+            with open(self._meta_dosyasi, "w", encoding="utf-8") as f:
+                json.dump(ozeller, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            logger.warning(f"[Storage] Özel defter meta verisi yazılamadı: {e}")
+
+    def yeni_defter_olustur(self, defter_adi):
+        """Yeni bir özel defter oluşturur (veya varsa seçer) ve dizin indeksini döner."""
+        temiz_ad = (defter_adi or "").strip()
+        if not temiz_ad:
+            raise ValueError("Defter adı boş olamaz.")
+
+        for idx, (mevcut_ad, _) in enumerate(self.defterler):
+            if mevcut_ad.lower() == temiz_ad.lower():
+                self.defter_sec(idx)
+                return idx
+
+        dosya_adi = _dosya_adi_temizle(temiz_ad)
+        if not dosya_adi:
+            raise ValueError("Geçerli bir defter dosya adı üretilemedi.")
+
+        hedef_yol = os.path.join(self.defterler_dizini, dosya_adi)
+        for idx, (_, mevcut_yol) in enumerate(self.defterler):
+            if os.path.abspath(mevcut_yol).lower() == os.path.abspath(hedef_yol).lower():
+                self.defter_sec(idx)
+                return idx
+
+        if not os.path.exists(hedef_yol):
+            with open(hedef_yol, "w", encoding="utf-8") as f:
+                f.write(f"# InkScribe Pro - {temiz_ad}\n\n")
+
+        self.defterler.append((temiz_ad, hedef_yol))
+        self._ozel_defterleri_kaydet()
+        yeni_index = len(self.defterler) - 1
+        self.defter_sec(yeni_index)
+        logger.info(f">> [Yeni Defter] '{temiz_ad}' oluşturuldu ({hedef_yol}).")
+        return yeni_index
 
     def _eski_dosyalari_tasi(self):
         if self.defterler_dizini == self.app_dir:
@@ -77,7 +173,6 @@ class NotebookManager:
         if not os.path.exists(dosya_yolu):
             return ""
         try:
-            # Search a bounded tail; notebooks may grow for years.
             with open(dosya_yolu, "rb") as f:
                 f.seek(0, os.SEEK_END)
                 size = f.tell()
@@ -104,7 +199,7 @@ class NotebookManager:
     def defter_sec(self, index):
         if 0 <= index < len(self.defterler):
             self.aktif_defter_index = index
-            self.son_kayit_zamani = 0
+            self.son_kayit_zamani = None
             self.son_kayit_tarihi = self._dosyadaki_son_tarihi_bul(self.aktif_defter_dosyasi)
             logger.info(f">> [Defter] Aktif: {self.aktif_defter_adi}")
 
@@ -119,7 +214,6 @@ class NotebookManager:
             with open(path, "rb") as f:
                 f.seek(0, os.SEEK_END)
                 size = f.tell()
-                # UI preview only needs a few short lines; cap I/O regardless of file size.
                 f.seek(max(0, size - 64 * 1024), os.SEEK_SET)
                 data = f.read().decode("utf-8", errors="replace")
             lines = [line.strip() for line in data.splitlines()
@@ -143,7 +237,7 @@ class NotebookManager:
         try:
             with open(self.aktif_defter_dosyasi, "a", encoding="utf-8") as f:
                 f.write("\n")
-            self.son_kayit_zamani = time.time()
+            self.son_kayit_zamani = time.monotonic()
             logger.info(f">> [Dosya] Alt satıra geçildi: '{self.aktif_defter_dosyasi}'")
         except Exception as e:
             logger.error(f"[Satır Ekleme Hatası]: {e}")
@@ -151,10 +245,10 @@ class NotebookManager:
     def metin_kaydet(self, metin):
         try:
             path = self.aktif_defter_dosyasi
-            now = time.time()
+            now = time.monotonic()
             today = time.strftime("%Y-%m-%d")
             clock = time.strftime("%H:%M")
-            elapsed = now - self.son_kayit_zamani if self.son_kayit_zamani > 0 else 9999
+            elapsed = (now - self.son_kayit_zamani) if self.son_kayit_zamani is not None else 9999
             file_exists = os.path.exists(path) and os.path.getsize(path) > 0
             last_char = self._dosya_sonu_karakteri(path)
             with open(path, "a", encoding="utf-8") as f:

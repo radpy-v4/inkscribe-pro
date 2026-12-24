@@ -6,6 +6,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=flat&logo=windows&logoColor=white)](https://microsoft.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![UI: PySide6](https://img.shields.io/badge/UI-PySide6%20(Qt6)-41CD52?style=flat&logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![AI Supported](https://img.shields.io/badge/AI-Google%20Gemini%20Vision-4285F4?style=flat&logo=google)](https://ai.google.dev/)
 
 Grafik tabletler (VEIKK, Wacom, XP-Pen, Huion vb.) ve Windows dokunmatik cihazlar için geliştirilmiş; **Windows Ink (Çevrimdışı)** ve **Google Gemini Vision (Hibrit Yapay Zekâ)** motorlarını bir arada kullanan akıllı el yazısı not alma ve dönüştürme uygulaması.
@@ -16,10 +17,16 @@ Grafik tabletler (VEIKK, Wacom, XP-Pen, Huion vb.) ve Windows dokunmatik cihazla
 
 - **🤖 Hibrit El Yazısı Tanıma:**
   - **Offline (Windows Ink):** İnternet olmadan Windows'un yerel el yazısı motoruyla tanıma. Hız ve doğruluk Windows'un yüklü el yazısı dil paketine ve cihaza bağlıdır.
-  - **Online (Gemini Vision AI):** Ultra hızlı ve yüksek kotalı **`gemini-3.5-flash-lite`** (~1.2 sn) ve yedek **`gemini-3-flash-preview`** modelleriyle karmaşık el yazılarını en yüksek doğrulukla çözümleme.
+  - **Online (Gemini Vision AI):** Hızlı **`gemini-2.5-flash-lite`** ve yedek **`gemini-2.5-flash`** (veya API'den canlı çekilen modeller) ile karmaşık el yazılarını yüksek doğrulukla çözümleme.
   - **Akıllı Fallback & Kota Koruması:** İnternet kesilirse veya model yanıt vermezse kesintisiz yerel Windows Ink motoruna otomatik düşer.
 - **🛡️ Açık Gizlilik Onayı (Privacy Consent):**
-  - El yazısı görüntüleri, kullanıcıdan grafik onay diyaloğu (`tkinter.messagebox.askyesno`) alınmadıkça **asla** Google sunucularına gönderilmez; onay verilene kadar uygulama %100 çevrimdışı yerel modda kalır.
+  - El yazısı görüntüleri, kullanıcıdan grafik onay diyaloğu (`QMessageBox`) alınmadıkça **asla** Google sunucularına gönderilmez; onay verilene kadar uygulama %100 çevrimdışı yerel modda kalır.
+- **✒️ PySide6 Basınç Duyarlı Mürekkep, Silgi Ucu & Palm Rejection (`QTabletEvent`):**
+  - Grafik tablet kalemlerinden gerçek basınç verisini (`0.0–1.0`) yakalar; canlı tuvalde anti-aliased değişken kalınlıklı mürekkep çizer, Windows Ink'e `InkPoint` basıncı aktarır ve hafif hayalet dokunuşları (`min_basinc_esigi`) eler.
+  - Kalemin arka silgi ucuyla (`PointerType.Eraser`) temas edilen vuruşları doğrudan siler; avuç içi reddi (palm rejection) destekler.
+- **⚙️ Yerleşik Ayarlar & API Anahtarı Penceresi:**
+  - `config.json` düzenlemeden üst bardaki `⚙️` butonu veya sistem tepsisinden Gemini API anahtarı (Windows Kimlik Bilgisi Deposuna), model, not klasörü, bekleme süresi, basınç eşiği ve kısayollar yönetilebilir.
+  - Mini Pad konumu ve boyutu yeniden başlatmalarda hatırlanır; tanıma başarısız olursa çiziminiz silinmeden `[↶]` yığınına kurtarılır.
 - **⌨️ Doğal Kelime Boşluklu Auto-Type:**
   - Dönüştürülen her kelime aktif uygulamanıza (Word, Notion, VS Code vb.) yapıştırılırken kelime sonuna otomatik boşluk eklenir; böylece kelimeler birbirine yapışmaz, doğal daktilo gibi aralıklı yazılır.
 - **🎯 Titreme Önleme & Kalem Yumuşatma Filtresi (Jitter & Tremor Filter):**
@@ -108,26 +115,9 @@ pip install -r requirements.txt
 
 ### 4. Yapılandırma (İsteğe Bağlı Gemini AI)
 
-```bash
-copy config.example.json config.json
-```
+Uygulamayı başlatıp üst çubuktaki **`⚙️`** butonuna (veya sistem tepsisindeki **Ayarlar / API Anahtarı** menüsüne) tıklayarak [Google AI Studio](https://aistudio.google.com/) API anahtarınızı girebilirsiniz. Anahtarınız doğrudan **Windows Kimlik Bilgisi Deposuna** güvenle kaydedilir ve **`🔄 Modelleri Çek / Test Et`** butonuyla bağlantıyı doğrulayıp güncel modelleri listeleyebilirsiniz.
 
-`config.json` dosyasını açıp [Google AI Studio](https://aistudio.google.com/)'dan aldığınız **Gemini API anahtarınızı** ekleyebilirsiniz:
-
-```json
-{
-    "gemini_api_key": "API_ANAHTARINIZ",
-    "gemini_model": "gemini-3.5-flash-lite",
-    "model_adaylari": [
-        "gemini-3.5-flash-lite",
-        "gemini-3-flash-preview"
-    ],
-    "gemini_timeout": 3.5,
-    "ai_modu_aktif": true
-}
-```
-
-*(Dilerseniz anahtarı `GEMINI_API_KEY` ortam değişkeni olarak da tanımlayabilirsiniz. Uygulama anahtarı Windows kimlik bilgisi deposunda saklamayı dener. Anahtar girilmezse sistem çevrimdışı Windows Ink motorunu kullanır.)*
+*(Dilerseniz anahtarı `GEMINI_API_KEY` ortam değişkeni olarak da tanımlayabilirsiniz. Anahtar girilmezse sistem %100 çevrimdışı Windows Ink motorunu kullanır.)*
 
 ---
 
@@ -171,22 +161,36 @@ Derlenen bağımsız tek parça çalıştırılabilir dosya `dist/TabletNotAlici
 Proje, temiz ve sürdürülebilir bir Python modül yapısına sahiptir:
 
 ```text
-TABLET_ELYAZİ/
+inkscribe-pro/
 ├── src/
-│   ├── __init__.py      # Paket tanımı & public API dışa aktarımları
-│   ├── config.py        # ConfigManager, kalıcı ayarlar ve Windows başlangıç kaydı
-│   ├── engine.py        # RecognitionEngine: Windows Ink (Offline) & Gemini Vision (Online)
-│   ├── gestures.py      # Saf Karalama (Scratch-out) ve Dikey Çizgi (Enter) algoritmaları
-│   ├── storage.py       # NotebookManager, çoklu defterler ve metin biçimlendirme
-│   ├── tray.py          # TrayManager: Sistem tepsisi menüsü ve masaüstü bildirimleri
-│   └── ui.py            # ArkaPlanNotDonusturucu: Çift modlu arayüz, çizim tuvali ve iş akışı
-├── app.py               # Hafif ana giriş noktası
+│   ├── __init__.py        # Tembel (lazy) UI dışa aktarımlı paket tanımı
+│   ├── config.py          # ConfigManager, keyring güvenli anahtar & kalıcı pencere geometrisi
+│   ├── engine.py          # RecognitionEngine: Windows Ink (Offline) & Gemini Vision (Online)
+│   ├── filter.py          # Basınç duyarlı TitremeFiltresi (Adaptive Low-Pass)
+│   ├── gestures.py        # Saf Karalama, Enter Kancası, Geri Al ve Tab jest algoritmaları
+│   ├── input.py           # Kilit korumalı (Lock) Win32 pencere doğrulamalı Unicode yazıcı
+│   ├── session.py         # StrokePoint, UndoManager, basınçlı PIL & WinRT InkPoint üreticisi
+│   ├── storage.py         # NotebookManager, çoklu defterler ve metin biçimlendirme
+│   ├── window.py          # Win32 WS_EX_NOACTIVATE pencere stili kontrolcüsü
+│   ├── canvas.py          # InkCanvasWidget: PySide6 QTabletEvent basınç/silgi tuvali
+│   ├── settings_dialog.py # AyarlarDialog: Yerleşik Ayarlar & API Anahtarı penceresi
+│   ├── tray.py            # TrayManager: Yerel Qt QSystemTrayIcon sistem tepsisi
+│   ├── ui.py              # ArkaPlanNotDonusturucu: PySide6 pencere ve iş akışı kontrolcüsü
+│   └── safe_ui.py         # Geriye dönük uyumluluk giriş noktası
+├── app.py                 # Hafif ana giriş noktası
 ├── tests/
-│   ├── test_logic.py    # Jest, tanıma ve depolama mantığı testleri
-│   └── test_safety.py   # Güvenlik ve regresyon testleri
-├── TabletNotAlici.spec  # PyInstaller derleme spesifikasyonu
-└── config.json          # Kullanıcı yapılandırması
+│   ├── test_logic.py      # Jest, tanıma ve depolama mantığı testleri
+│   └── test_safety.py     # Güvenlik, PySide6 basınç/silgi ve regresyon testleri
+├── TabletNotAlici.spec    # Minimal PySide6 PyInstaller derleme spesifikasyonu
+└── config.example.json    # Örnek kullanıcı yapılandırması
 ```
+
+---
+
+## 🤝 Katkıda Bulunma ve Güvenlik
+
+- Katkılar memnuniyetle karşılanır! Geliştirme kuralları için [CONTRIBUTING.md](CONTRIBUTING.md) ve [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) dosyalarına göz atabilirsiniz.
+- Güvenlik modeli ve zafiyet bildirimi için [SECURITY.md](SECURITY.md), sürüm geçmişi için [CHANGELOG.md](CHANGELOG.md) dosyalarını inceleyebilirsiniz.
 
 ---
 

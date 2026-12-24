@@ -9,6 +9,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=flat&logo=windows&logoColor=white)](https://microsoft.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![UI: PySide6](https://img.shields.io/badge/UI-PySide6%20(Qt6)-41CD52?style=flat&logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![AI Supported](https://img.shields.io/badge/AI-Google%20Gemini%20Vision-4285F4?style=flat&logo=google)](https://ai.google.dev/)
 
 ---
@@ -16,13 +17,18 @@
 ## 🌟 Highlights
 
 - **⚡ Hybrid Recognition Engine:**
-  - **Offline (Windows Ink):** Local handwriting recognition powered by native Windows Ink APIs. Speed and accuracy depend on the installed handwriting language pack and device.
-  - **Online (Google Gemini Vision AI):** High-accuracy cloud AI recognition using ultra-fast **`gemini-3.5-flash-lite`** (~1.2s) with fallback to **`gemini-3-flash-preview`**.
-  - **Resilient Fallback & Quota Protection:** Automatically fails over to the next candidate model or drops smoothly to offline Windows Ink if network drops or rate limits occur.
+  - **Offline (Windows Ink):** Local handwriting recognition powered by native Windows Ink APIs (`winrt.windows.ui.input.inking`) with real pen-pressure `InkPoint` delivery.
+  - **Online (Google Gemini Vision AI):** High-accuracy cloud AI recognition using **`gemini-2.5-flash-lite`** with automatic failover to **`gemini-2.5-flash`** (or any model selected via live API discovery).
+  - **Resilient Fallback & Zero Data Loss:** Automatically drops to offline Windows Ink on network/quota failures; if recognition returns empty, strokes are preserved in `[↶]` Undo so handwriting is never lost.
+- **✒️ PySide6 Stylus Pressure, Back-Eraser & Palm Rejection (`QTabletEvent`):**
+  - Captures real pen pressure (`0.0–1.0`) for variable-width anti-aliased `#00ffcc` ink rendering, 2× supersampled Gemini crops, and micro ghost-touch filtering (`min_basinc_esigi`).
+  - Supports flipping the stylus to its back-eraser (`PointerType.Eraser`) and ignores stray palm/touch input.
+- **⚙️ Native Settings & Live Model Test Dialog:**
+  - Manage your Gemini API key (stored in **Windows Credential Manager** via `keyring`), test & fetch available models live (`🔄 Modelleri Çek / Test Et`), pick your notes folder, and customize hotkeys directly from the `⚙️` dialog without editing `config.json`.
 - **🛡️ Explicit Privacy Consent:**
-  - Handwriting drawings are **never** transmitted to Google Cloud without explicit user confirmation via an interactive GUI dialog (`tkinter.messagebox.askyesno`).
-- **⌨️ Natural Word-Spaced Auto-Type:**
-  - Recognized words automatically append trailing whitespace when pasted into your active application (Word, Notion, VS Code, Browser), preventing consecutive handwritten words from sticking together.
+  - Handwriting drawings are **never** transmitted to Google Cloud without explicit user confirmation via an interactive GUI dialog (`QMessageBox`, defaulting to **No**).
+- **⌨️ Leak-Free Win32 Hotkeys & Direct Unicode Auto-Type:**
+  - Registers global shortcuts via Win32 `RegisterHotKey` (`WM_HOTKEY`) so key combos do not leak into background IDEs, types directly without overwriting your Windows clipboard, and warns when an elevated Administrator (UIPI) window blocks input.
 - **🎯 Smart Jitter & Tremor Reduction (Adaptive Low-Pass Filter):**
   - Eliminates digitizer sensor noise and hand jitter on budget drawing tablets (VEIKK, XP-Pen, Huion) using speed-adaptive dynamic low-pass filtering.
   - Filters small coordinate fluctuations during slow writing and applies less smoothing to faster strokes.
@@ -43,7 +49,7 @@
   - **Vertical Stroke / Enter Hook (↵):** Natural downward stroke creates a newline immediately (protected by Anti-S algorithms so letters like "S" or "s" never trigger false-positive newlines).
 - **📚 Floating Card Multi-Notebook Management (`defterler/`):**
   - All notes are organized cleanly in the dedicated **`defterler/`** subfolder (existing root files are migrated automatically).
-  - Single compact dropdown card button **`[📓 Not Defteri (...) ▾]`** on the top bar switches between `Genel`, `Ders Notları`, `Yapılacaklar`, and `Fikirler` without button clutter.
+  - Single compact dropdown button **`[📝 Genel ▾]`** on the top bar switches between `Genel`, `Ders Notları`, `Yapılacaklar`, `Fikirler`, and any custom user notebooks created via **`➕ Yeni Defter Oluştur...`**.
   - Interactive popup card includes **`📂 Bu Defteri Aç (.txt)`** and **`📁 Defterler Klasörünü Aç`** to open files and folders in Windows Explorer instantly.
   - In **Yapılacaklar (To-Do)**, sequential handwritten words append to the current item with spacing; a new task item (`[ ] `) starts only upon drawing an Enter Hook (↵) or clicking `[↵ Gönder]`.
 - **🛡️ Privacy-First Logging & No Idle Polling:**
@@ -108,24 +114,9 @@ pip install -r requirements.txt
 ```
 
 ### 4. Configuration (Optional Gemini Vision AI)
-Copy the template configuration file:
-```cmd
-copy config.example.json config.json
-```
-Open `config.json` and insert your [Google AI Studio](https://aistudio.google.com/) Gemini API key:
-```json
-{
-    "gemini_api_key": "YOUR_GEMINI_API_KEY",
-    "gemini_model": "gemini-3.5-flash-lite",
-    "model_adaylari": [
-        "gemini-3.5-flash-lite",
-        "gemini-3-flash-preview"
-    ],
-    "gemini_timeout": 3.5,
-    "ai_modu_aktif": true
-}
-```
-*(You can also set the `GEMINI_API_KEY` environment variable. If left empty, the application runs entirely in offline mode using Windows Ink).*
+Launch the app and click **`⚙️`** on the top bar (or open **Settings / API Key** from the system tray) to paste your [Google AI Studio](https://aistudio.google.com/) API key — it is saved securely in **Windows Credential Manager** and you can click **`🔄 Modelleri Çek / Test Et`** to verify connectivity and fetch live models.
+
+*(Alternatively, set the `GEMINI_API_KEY` environment variable. Without a key, InkScribe Pro runs 100% offline using Windows Ink.)*
 
 ---
 
@@ -169,22 +160,37 @@ The compiled single-file executable will be located in `dist/TabletNotAlici.exe`
 The codebase is organized into clean, single-responsibility modules:
 
 ```text
-TABLET_ELYAZİ/
+inkscribe-pro/
 ├── src/
-│   ├── __init__.py      # Package indicator & public API exports
-│   ├── config.py        # ConfigManager, persistent settings & Windows startup registry
-│   ├── engine.py        # RecognitionEngine: Windows Ink (Offline) & Gemini Vision (Online)
-│   ├── gestures.py      # Pure Scratch-out & Vertical Stroke (Enter) algorithms
-│   ├── storage.py       # NotebookManager, multi-notebooks & text formatting
-│   ├── tray.py          # TrayManager: System tray icon & desktop notifications
-│   └── ui.py            # ArkaPlanNotDonusturucu: Dual-mode UI, drawing canvas & workflow
-├── app.py               # Lightweight main entry point
+│   ├── __init__.py        # Package exports with lazy UI loading
+│   ├── config.py          # ConfigManager, keyring secrets & persistent window geometry
+│   ├── engine.py          # RecognitionEngine: Windows Ink (Offline) & Gemini Vision (Online)
+│   ├── filter.py          # Pressure-aware TitremeFiltresi (Adaptive Low-Pass)
+│   ├── gestures.py        # Scratch-out, Enter hook, Undo, and Tab gesture algorithms
+│   ├── input.py           # Lock-protected foreground-validated Unicode injector
+│   ├── session.py         # StrokePoint, UndoManager, PIL & WinRT InkPoint builders
+│   ├── storage.py         # NotebookManager, multi-notebooks & text formatting
+│   ├── window.py          # Win32 WS_EX_NOACTIVATE window style controller
+│   ├── canvas.py          # InkCanvasWidget: PySide6 QTabletEvent pressure/eraser canvas
+│   ├── settings_dialog.py # AyarlarDialog: Native Settings & API Key dialog
+│   ├── tray.py            # TrayManager: Native Qt QSystemTrayIcon system tray
+│   ├── ui.py              # ArkaPlanNotDonusturucu: PySide6 window & workflow controller
+│   └── safe_ui.py         # Backwards-compatible entry point
+├── app.py                 # Lightweight main entry point
 ├── tests/
-│   ├── test_logic.py    # Gesture, recognition, and storage logic tests
-│   └── test_safety.py   # Safety and regression tests
-├── TabletNotAlici.spec  # PyInstaller build specification
-└── config.json          # User configuration
+│   ├── test_logic.py      # Gesture, recognition, and storage logic tests
+│   └── test_safety.py     # Safety, PySide6 pressure/eraser, and regression tests
+├── TabletNotAlici.spec    # Minimal PySide6 PyInstaller build specification
+└── config.example.json    # Example user configuration
 ```
+
+---
+
+## 🤝 Contributing & Security
+
+- Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
+- For security and privacy details or vulnerability reporting, see [SECURITY.md](SECURITY.md).
+- Release history is tracked in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

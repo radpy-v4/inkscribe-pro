@@ -119,6 +119,46 @@ class GeminiVisionRecognizer:
     )
 
     @staticmethod
+    def modelleri_listele(api_key, timeout=4.0):
+        """
+        Gemini REST API models.list uç noktasından generateContent destekleyen
+        güncel görsel/metin modellerini çeker ve API anahtarını doğrular.
+        Dönüş: (basarili: bool, modeller: list[str], hata_mesaji: str)
+        """
+        key = (api_key or "").strip()
+        if not key:
+            return False, [], "API anahtarı boş."
+        url = "https://generativelanguage.googleapis.com/v1beta/models"
+        req = urllib.request.Request(url, headers={"X-goog-api-key": key})
+        try:
+            with urllib.request.urlopen(req, timeout=float(timeout)) as resp:
+                veri = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            detay = err.read().decode("utf-8", errors="ignore")
+            return False, [], f"HTTP {err.code}: {detay[:140]}"
+        except Exception as exc:
+            return False, [], str(exc)
+
+        hariç_kelimeler = ("embedding", "imagen", "veo", "tts", "audio", "aqa", "bisheng")
+        uygun = []
+        for item in veri.get("models", []):
+            if not isinstance(item, dict):
+                continue
+            methods = item.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods:
+                continue
+            ad = str(item.get("name", "")).replace("models/", "").strip()
+            if not ad or any(k in ad.lower() for k in hariç_kelimeler):
+                continue
+            uygun.append(ad)
+
+        # Hızlı 'flash' modellerini listenin başında sırala
+        uygun.sort(key=lambda m: (0 if "flash-lite" in m else (1 if "flash" in m else 2), m))
+        if not uygun:
+            return False, [], "Uygun generateContent modeli bulunamadı."
+        return True, uygun, ""
+
+    @staticmethod
     def _gorsel_hazirla(kirpilmis_resim):
         w, h = kirpilmis_resim.size
         if w > 650:

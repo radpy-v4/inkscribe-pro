@@ -110,14 +110,17 @@ class ConfigManager:
                 logger.warning(f"[Credential] Gemini API anahtarı güvenli depodan okunamadı: {e}")
 
         # Gemini model adayları, zaman aşımı ve varsayılan aktif model
-        self.model_adaylari = ["gemini-3.5-flash-lite", "gemini-3-flash-preview"]
-        self.gemini_model = "gemini-3.5-flash-lite"
+        self.model_adaylari = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+        self.gemini_model = "gemini-2.5-flash-lite"
         self.gemini_timeout = 3.5
         self.gemini_toplam_butce = 6.0  # Tüm modeller için maksimum toplam bekleme süresi
         self.ai_modu_aktif = True
         self.ai_onay_verildi = False
         self.ai_consent_gosterildi = False
         self.titreme_filtresi_aktif = True
+        self.basinc_duyarliligi_aktif = True    # QTabletEvent basınç duyarlı kalınlık + WinRT InkPoint basıncı
+        self.min_basinc_esigi = 0.05            # Hafif kazara dokunuşları / hayalet çizgileri süzer
+        self.palm_rejection_aktif = True        # Kalem aktifken dokunmatik/avuç içi olaylarını yoksay
         self.ink_turkce_sezgisi_aktif = False   # Varsayılan kapalı ('sis' -> 'şiş' yanlış pozitiflerini önlemek için)
         self.navigasyon_jestleri_aktif = False  # Varsayılan kapalı (el yazısı harfleriyle karışmaması için)
         self.karalama_silme_aktif = True        # Karalama ile silme (güvenli jest)
@@ -127,6 +130,10 @@ class ConfigManager:
         self.onboarding_gosterildi = False
         self.cikis_hedefi = "cift"  # "cift", "ekran", "txt"
         self.bekleme_suresi = 2.5  # saniye cinsinden yazma sonrası otomatik aktarım gecikmesi (rahat yazım için)
+        self.pad_x = None
+        self.pad_y = None
+        self.pad_genislik = None
+        self.pad_yukseklik = None
         self.thinking_desteklemeyenler = set()
         self._notes_dir = self.app_dir
         self.notes_dir_fallback_olustu = False
@@ -191,18 +198,20 @@ class ConfigManager:
                         self.ai_onay_verildi = bool(cfg.get("ai_onay_verildi", self.ai_onay_verildi))
                         self.ai_consent_gosterildi = cfg.get("ai_consent_gosterildi", self.ai_consent_gosterildi)
                         self.titreme_filtresi_aktif = bool(cfg.get("titreme_filtresi_aktif", self.titreme_filtresi_aktif))
+                        self.basinc_duyarliligi_aktif = bool(cfg.get("basinc_duyarliligi_aktif", self.basinc_duyarliligi_aktif))
+                        try:
+                            self.min_basinc_esigi = max(0.0, min(0.5, float(cfg.get("min_basinc_esigi", self.min_basinc_esigi))))
+                        except (TypeError, ValueError):
+                            self.min_basinc_esigi = 0.05
+                        self.palm_rejection_aktif = bool(cfg.get("palm_rejection_aktif", self.palm_rejection_aktif))
                         self.ink_turkce_sezgisi_aktif = bool(cfg.get("ink_turkce_sezgisi_aktif", self.ink_turkce_sezgisi_aktif))
                         self.navigasyon_jestleri_aktif = bool(cfg.get("navigasyon_jestleri_aktif", self.navigasyon_jestleri_aktif))
                         self.karalama_silme_aktif = bool(cfg.get("karalama_silme_aktif", self.karalama_silme_aktif))
+                        for geo_attr in ("pad_x", "pad_y", "pad_genislik", "pad_yukseklik"):
+                            raw_val = cfg.get(geo_attr, getattr(self, geo_attr))
+                            setattr(self, geo_attr, int(raw_val) if isinstance(raw_val, (int, float)) else None)
 
-                        loaded_model = cfg.get("gemini_model", self.gemini_model)
-                        # Sadece fiilen kapanmış veya aşırı kotalı eski modelleri yükselt
-                        if loaded_model in ["gemini-1.5-flash", "gemini-1.5-pro", "gemini-2.0-flash", "gemini-2.5-flash", "gemini-3.5-flash"]:
-                            logger.info(f">> [Config Güncelleme] Emekli/kotalı model ({loaded_model}) yerine '{self.model_adaylari[0]}' atandı.")
-                            self.gemini_model = self.model_adaylari[0]
-                            self._kaydet_unlocked()
-                        else:
-                            self.gemini_model = loaded_model
+                        self.gemini_model = cfg.get("gemini_model", self.gemini_model) or self.model_adaylari[0]
 
                         self.thinking_desteklemeyenler = set(cfg.get("thinking_desteklemeyenler", []))
                         self.ai_modu_aktif = cfg.get("ai_modu_aktif", self.ai_modu_aktif)
@@ -280,9 +289,16 @@ class ConfigManager:
                 "ai_onay_verildi": self.ai_onay_verildi,
                 "ai_consent_gosterildi": self.ai_consent_gosterildi,
                 "titreme_filtresi_aktif": self.titreme_filtresi_aktif,
+                "basinc_duyarliligi_aktif": self.basinc_duyarliligi_aktif,
+                "min_basinc_esigi": self.min_basinc_esigi,
+                "palm_rejection_aktif": self.palm_rejection_aktif,
                 "ink_turkce_sezgisi_aktif": self.ink_turkce_sezgisi_aktif,
                 "navigasyon_jestleri_aktif": self.navigasyon_jestleri_aktif,
                 "karalama_silme_aktif": self.karalama_silme_aktif,
+                "pad_x": self.pad_x,
+                "pad_y": self.pad_y,
+                "pad_genislik": self.pad_genislik,
+                "pad_yukseklik": self.pad_yukseklik,
                 "onboarding_gosterildi": self.onboarding_gosterildi,
                 "thinking_desteklemeyenler": sorted(list(self.thinking_desteklemeyenler)),
                 "aciklama": "ai_modu_aktif true iken Gemini Vision modeli kullanılır. cikis_hedefi: 'cift' (ekran+txt), 'ekran' (sadece imleç), 'txt' (sadece defter)."

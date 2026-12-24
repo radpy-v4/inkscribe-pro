@@ -1,0 +1,65 @@
+name: 🐞 Bug Report / Hata Bildirimi
+description: Report a bug, recognition issue, or graphics tablet compatibility problem
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue! *(Türkçe veya İngilizce yazabilirsiniz.)*
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened? / Sorun nedir?
+      description: Clear description of the bug and what you expected instead.
+      placeholder: "When writing on Mini Pad with stylus..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce / Tekrar Etme Adımları
+      placeholder: |
+        1. Launch InkScribe Pro
+        2. Open Mini Pad (Ctrl+Alt+N)
+        3. Draw ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: run_mode
+    attributes:
+      label: Running Mode / Çalıştırma Yöntemi
+      options:
+        - Standalone Executable (TabletNotAlici.exe)
+        - Python Source (.venv / python app.py)
+    validations:
+      required: true
+
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows Version & Display Scaling (DPI)
+      placeholder: "Windows 11 24H2, 125% scaling"
+    validations:
+      required: true
+
+  - type: input
+    id: tablet_model
+    attributes:
+      label: Graphics Tablet / Stylus Model & Driver Windows Ink Setting
+      description: Brand/model and whether "Windows Ink" is enabled in the tablet driver.
+      placeholder: "VEIKK A15 / Wacom One / XP-Pen Deco 01 V2 (Windows Ink: Enabled)"
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs (not_alici.log)
+      description: Paste any WARNING/ERROR lines from `not_alici.log` (never include API keys).
+      render: text
+    validations:
+      required: false
