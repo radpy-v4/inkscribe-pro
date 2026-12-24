@@ -153,17 +153,11 @@ python -m pytest tests/ -v
 
 ## 📦 Bağımsız EXE (.exe) Olarak Derleme
 
-Projeyi tek tıklamayla veya komut satırından derlemek için hazırlanan derleme scriptlerini kullanabilirsiniz (önce testleri çalıştırır, ardından tek dosya `.exe` üretir):
+Projeyi tek tıklamayla veya komut satırından derlemek için derleme scriptini kullanabilirsiniz (önce tüm testleri çalıştırır, ardından tek dosya `.exe` üretir):
 
 ```cmd
 :: Windows CMD / Çift Tıklama
 build.bat
-```
-
-veya PowerShell ile:
-
-```powershell
-.\build.ps1
 ```
 
 *(Doğrudan PyInstaller ile çalıştırmak isterseniz: `pyinstaller TabletNotAlici.spec`)*

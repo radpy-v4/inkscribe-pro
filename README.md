@@ -151,17 +151,11 @@ python -m pytest tests/ -v
 
 ## 📦 Build Standalone Executable (.exe)
 
-You can package the application into a standalone Windows binary using the automated build scripts (which execute logic tests first and then compile the single-file executable):
+You can package the application into a standalone Windows binary using the automated build script (which executes the test suite first and then compiles the single-file executable):
 
 ```cmd
 :: Windows CMD / Double Click
 build.bat
-```
-
-or via PowerShell:
-
-```powershell
-.\build.ps1
 ```
 
 *(Or directly via PyInstaller: `pyinstaller TabletNotAlici.spec`)*

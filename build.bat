@@ -21,7 +21,7 @@ if errorlevel 1 (
 
 REM 2. Birim Testleri Calistir
 echo [1/4] Birim testleri calistiriliyor...
-%PYTHON_CMD% -m unittest tests/test_logic.py
+%PYTHON_CMD% -m unittest discover -s tests -v
 if errorlevel 1 (
     echo [X] HATA: Testler basarisiz oldu! Derleme durduruldu.
     pause
