@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [3.0.0] - 2026-12-24
 
 ### Added
+
 - **PySide6 UI Architecture:** Migrated the entire interface from Tkinter/`pystray` to minimal `PySide6-Essentials` (`QtCore`, `QtGui`, `QtWidgets`) with crisp Per-Monitor HiDPI rendering and a ~46.8 MB standalone `.exe`.
 - **Real Stylus Pressure, Back-Eraser & Palm Rejection (`QTabletEvent`):**
   - Variable-width anti-aliased `#00ffcc` ink rendering via `QPainter` (`src/canvas.py`).
@@ -21,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Persistent Mini Pad Geometry & Executable `--self-test`:** Window position and size are remembered across restarts; CI now runs `TabletNotAlici.exe --self-test` after PyInstaller packaging.
 
 ### Fixed
+
 - Unified `↶` button, `Ctrl+Z`, and `←` gesture so active strokes undo stroke-by-stroke without overwriting saved canvas snapshots.
 - Bounding-box intersection scratch-out gesture now erases only scribbled strokes when other strokes remain on the canvas.
 - Fixed background image crop race condition when switching between Full-Screen and Mini Pad during recognition.
@@ -32,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [2.1.0] - 2026-11-15
 
 ### Added
+
 - Hybrid recognition engine combining offline **Windows Ink** (`winrt`) and online **Google Gemini Vision** with time-budgeted model fallback.
 - Windows Credential Manager (`keyring`) integration, explicit AI privacy consent dialog, and direct Unicode character typing without clipboard overwrite.
 - Adaptive low-pass jitter/tremor filter (`TitremeFiltresi`) for budget graphics tablets.
