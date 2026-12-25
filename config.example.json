@@ -19,6 +19,12 @@
     "min_basinc_esigi": 0.05,
     "palm_rejection_aktif": true,
     "ink_turkce_sezgisi_aktif": false,
+    "pad_opaklik": 0.85,
+    "tam_ekran_opaklik": 0.36,
+    "hayalet_tuval_aktif": true,
+    "pad_kilitli": false,
+    "ui_dili": "auto",
+    "tanima_dili": "auto",
     "aciklama": "ai_modu_aktif true iken Gemini Vision modeli kullanılır. cikis_hedefi: 'cift' (ekran+txt), 'ekran' (sadece imleç), 'txt' (sadece defter)."
 }
 

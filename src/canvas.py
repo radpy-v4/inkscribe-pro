@@ -33,6 +33,8 @@ class InkCanvasWidget(QWidget):
         self.active_stroke = []    # Currently drawn list[StrokePoint]
 
         self.tam_ekran_mi = False
+        self.pad_opaklik = 0.85
+        self.tam_ekran_opaklik = 0.36
         self.basinc_duyarliligi_aktif = True
         self.min_basinc_esigi = 0.05
         self.palm_rejection_aktif = True
@@ -232,13 +234,16 @@ class InkCanvasWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        # Semi-transparent backdrop in fullscreen; sleek dark slate in Mini Pad
-        bg_color = QColor(15, 23, 42, 92) if self.tam_ekran_mi else QColor(15, 23, 42, 245)
+        # Adjustable translucent backdrop for both Fullscreen and Mini Pad
+        opaklik = float(self.tam_ekran_opaklik if self.tam_ekran_mi else self.pad_opaklik)
+        alpha = max(25, min(255, int(round(opaklik * 255))))
+        bg_color = QColor(15, 23, 42, alpha)
         painter.fillRect(self.rect(), bg_color)
 
         # Subtle ruled guide lines in Mini Pad mode for comfortable handwriting alignment
         if not self.tam_ekran_mi:
-            guide_pen = QPen(QColor(51, 65, 85, 70), 1.0, Qt.PenStyle.DashLine)
+            guide_alpha = max(24, min(90, int(round(70 * max(0.35, opaklik)))))
+            guide_pen = QPen(QColor(51, 65, 85, guide_alpha), 1.0, Qt.PenStyle.DashLine)
             painter.setPen(guide_pen)
             step = 56
             y = step

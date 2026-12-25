@@ -38,14 +38,17 @@ try:
 except Exception as e:
     print(f"WinRT toplama uyarısı: {e}")
 
-# Varsayılan örnek konfigürasyon
+# Varsayılan örnek konfigürasyon ve SVG/uygulama ikonları
 if os.path.exists('config.example.json'):
     datas += [('config.example.json', '.')]
+if os.path.isdir('assets'):
+    datas += [('assets', 'assets')]
 
 hiddenimports += [
     'PySide6.QtCore',
     'PySide6.QtGui',
     'PySide6.QtWidgets',
+    'PySide6.QtSvg',
     'winrt',
     'winrt._winrt',
     'winrt.system',
@@ -92,7 +95,6 @@ excludes = [
     'PySide6.QtOpenGLWidgets',
     'PySide6.QtPdf',
     'PySide6.QtPdfWidgets',
-    'PySide6.QtSvg',
     'PySide6.QtSvgWidgets',
     'PySide6.QtBluetooth',
     'PySide6.QtCharts',
@@ -129,6 +131,7 @@ exe = EXE(
     a.datas,
     [],
     name='TabletNotAlici',
+    icon='assets/app_icon.ico' if os.path.exists('assets/app_icon.ico') else None,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

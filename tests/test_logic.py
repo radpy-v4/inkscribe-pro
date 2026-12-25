@@ -873,6 +873,179 @@ class TestInkSessionJestAkisi(unittest.TestCase):
         # Farklı uzunluktaki alakasız 2. aday seçilmemeli
         self.assertEqual(WindowsInkRecognizer._aday_sec(["on", "öğrenci"], turkce_sezgi=True), "on")
 
+    def test_opaklik_config_kalicilik_ve_sinirlama(self):
+        """Mini Pad ve Tam Ekran opaklık değerleri config.json'a kaydedilmeli ve geçersiz aralıklar sınırlandırılmalı."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(app_dir=tmp)
+            self.assertAlmostEqual(cfg.pad_opaklik, 0.85)
+            self.assertAlmostEqual(cfg.tam_ekran_opaklik, 0.36)
+
+            cfg.pad_opaklik = 0.55
+            cfg.tam_ekran_opaklik = 0.25
+            cfg.kaydet()
+
+            cfg2 = ConfigManager(app_dir=tmp)
+            self.assertAlmostEqual(cfg2.pad_opaklik, 0.55)
+            self.assertAlmostEqual(cfg2.tam_ekran_opaklik, 0.25)
+
+            # Sınır dışı değerler güvenli aralığa çekilmeli
+            with open(cfg.config_dosyasi, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            data["pad_opaklik"] = 0.0
+            data["tam_ekran_opaklik"] = 2.5
+            with open(cfg.config_dosyasi, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+
+            cfg3 = ConfigManager(app_dir=tmp)
+            self.assertAlmostEqual(cfg3.pad_opaklik, 0.15)
+            self.assertAlmostEqual(cfg3.tam_ekran_opaklik, 1.0)
+
+    def test_opaklik_degisti_mod_bazli_guncelleme(self):
+        """_opaklik_degisti aktif moda (Mini Pad / Tam Ekran) göre doğru opaklık alanını güncellemeli."""
+        app = self._olustur_gercek_app()
+        app.tam_ekran_mi = False
+        app.config.pad_opaklik = 0.85
+        app.config.tam_ekran_opaklik = 0.36
+        app.config.kaydet = MagicMock()
+
+        app._opaklik_degisti(60)
+        self.assertAlmostEqual(app.config.pad_opaklik, 0.60)
+        self.assertAlmostEqual(app.config.tam_ekran_opaklik, 0.36)
+
+        app.tam_ekran_mi = True
+        app._opaklik_degisti(20)
+        self.assertAlmostEqual(app.config.tam_ekran_opaklik, 0.20)
+        self.assertAlmostEqual(app.config.pad_opaklik, 0.60)
+
+    def test_raw_input_siniflandirma_kalem_ve_mouse_ayrimi(self):
+        """HID Pen ve mutlak konumlu tablet paketleri 'pen', fiziksel mouse 'mouse', sentetik paket None dönmeli."""
+        from src.window import (
+            MOUSE_MOVE_ABSOLUTE,
+            RIM_TYPEHID,
+            RIM_TYPEMOUSE,
+            classify_raw_input,
+        )
+
+        self.assertEqual(classify_raw_input(RIM_TYPEHID, 1234, 0), "pen")
+        self.assertEqual(classify_raw_input(RIM_TYPEMOUSE, 1234, MOUSE_MOVE_ABSOLUTE), "pen")
+        self.assertIsNone(classify_raw_input(RIM_TYPEMOUSE, 0, 0))
+        self.assertEqual(classify_raw_input(RIM_TYPEMOUSE, 5678, 0), "mouse")
+
+    def test_hayalet_tuval_tiklama_gecirgenlik_akisi(self):
+        """Mouse tuvaldeyken geçirgen, başlık/alt çubuktayken tıklanabilir, kalem gelince anında yakalayıcı olmalı."""
+        from src.window import WS_EX_LAYERED, WS_EX_TRANSPARENT, WindowStyleController
+
+        fake_user32 = MagicMock()
+        style_state = {"val": WS_EX_LAYERED}
+        fake_user32.GetParent.return_value = 0
+        fake_user32.GetWindowLongW.side_effect = lambda hwnd, idx: style_state["val"]
+
+        def _set_long(hwnd, idx, val):
+            style_state["val"] = val
+            return val
+
+        fake_user32.SetWindowLongW.side_effect = _set_long
+        fake_win = MagicMock()
+        fake_win.winId.return_value = 4242
+
+        app = self._olustur_gercek_app()
+        app.yazma_modu_aktif = True
+        app.config.hayalet_tuval_aktif = True
+        app.window_styles = WindowStyleController(fake_win, fake_user32)
+        app._son_kalem_raw_zamani = 0.0
+
+        # Mouse tuvalin üzerindeyken WS_EX_TRANSPARENT açılmalı
+        app._imlec_arayuz_cubugunda_mi = MagicMock(return_value=False)
+        app._raw_input_olayi("mouse")
+        self.assertTrue(bool(style_state["val"] & WS_EX_TRANSPARENT))
+
+        # Mouse başlık/alt çubuğa gelince WS_EX_TRANSPARENT kapanmalı
+        app._imlec_arayuz_cubugunda_mi = MagicMock(return_value=True)
+        app._raw_input_olayi("mouse")
+        self.assertFalse(bool(style_state["val"] & WS_EX_TRANSPARENT))
+
+        # Mouse tekrar tuvale geçince geçirgen olmalı, kalem gelince anında kapanmalı
+        app._imlec_arayuz_cubugunda_mi = MagicMock(return_value=False)
+        app._raw_input_olayi("mouse")
+        self.assertTrue(bool(style_state["val"] & WS_EX_TRANSPARENT))
+        app._raw_input_olayi("pen")
+        self.assertFalse(bool(style_state["val"] & WS_EX_TRANSPARENT))
+
+        # Kalem sonrası 250ms koruma penceresinde gelen mouse paketi geçirgenliği açmamalı
+        app._raw_input_olayi("mouse")
+        self.assertFalse(bool(style_state["val"] & WS_EX_TRANSPARENT))
+
+    def test_hayalet_tuval_ve_kilit_config_kaliciligi(self):
+        """hayalet_tuval_aktif ve pad_kilitli ayarları config.json üzerinden kalıcı olmalı."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(app_dir=tmp)
+            self.assertTrue(cfg.hayalet_tuval_aktif)
+            self.assertFalse(cfg.pad_kilitli)
+
+            cfg.hayalet_tuval_aktif = False
+            cfg.pad_kilitli = True
+            cfg.kaydet()
+
+            cfg2 = ConfigManager(app_dir=tmp)
+            self.assertFalse(cfg2.hayalet_tuval_aktif)
+            self.assertTrue(cfg2.pad_kilitli)
+
+    def test_bubble_konum_kaliciligi(self):
+        """Yüzer simge konumu config.json üzerinden kalıcı olmalı."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(app_dir=tmp)
+            cfg.bubble_x = 1820
+            cfg.bubble_y = 950
+            cfg.kaydet()
+
+            cfg2 = ConfigManager(app_dir=tmp)
+            self.assertEqual(cfg2.bubble_x, 1820)
+            self.assertEqual(cfg2.bubble_y, 950)
+
+    def test_i18n_tr_en_ve_kullanici_dil_dosyasi_yukleme(self):
+        """Yerleşik TR/EN çevirileri, eksik anahtar fallback'i ve kullanıcı .json dil yükleme çalışmalı."""
+        from src.i18n import LocalizationManager
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = LocalizationManager(app_dir=tmp, lang="tr")
+            self.assertEqual(mgr.active_language, "tr")
+            self.assertEqual(mgr.t("btn.send"), "Gönder")
+
+            mgr.set_language("en")
+            self.assertEqual(mgr.active_language, "en")
+            self.assertEqual(mgr.t("btn.send"), "Send")
+
+            # Kullanıcı özel Almanca dil dosyası yüklesin (kısmi çeviri)
+            de_src = os.path.join(tmp, "custom_de.json")
+            with open(de_src, "w", encoding="utf-8") as f:
+                json.dump({"_meta": {"code": "de", "name": "Deutsch"}, "btn.send": "Senden"}, f)
+
+            code, name = mgr.import_language_file(de_src)
+            self.assertEqual((code, name), ("de", "Deutsch"))
+            mgr.set_language("de")
+            self.assertEqual(mgr.t("btn.send"), "Senden")
+            # Çevrilmemiş anahtar İngilizce'ye düşmeli (çökmemeli)
+            self.assertEqual(mgr.t("btn.clear"), "Clear")
+
+    def test_tanima_dili_prompt_ve_config_kaliciligi(self):
+        """Gemini prompt'u tanıma diline göre dinamik üretilmeli ve dil ayarları config.json'da saklanmalı."""
+        p_tr = GeminiVisionRecognizer.istek_metni_olustur("tr")
+        p_en = GeminiVisionRecognizer.istek_metni_olustur("en")
+        p_auto = GeminiVisionRecognizer.istek_metni_olustur("auto")
+        self.assertIn("Türkçe", p_tr)
+        self.assertIn("English", p_en)
+        self.assertIn("original language", p_auto)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ConfigManager(app_dir=tmp)
+            cfg.ui_dili = "en"
+            cfg.tanima_dili = "de"
+            cfg.kaydet()
+
+            cfg2 = ConfigManager(app_dir=tmp)
+            self.assertEqual(cfg2.ui_dili, "en")
+            self.assertEqual(cfg2.tanima_dili, "de")
+
 
 if __name__ == "__main__":
     unittest.main()

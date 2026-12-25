@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [3.1.0] - 2026-12-25
+
+### Added
+
+- **Ghost Canvas (Mouse Pass-Through, Pen Capture):** Brand-agnostic Win32 Raw Input (`WM_INPUT`) + `WS_EX_TRANSPARENT` controller (`src/window.py`) that routes physical mouse clicks/scrolling straight through the canvas to underlying apps while immediately capturing stylus input on hover/touch.
+- **Live Canvas Opacity Slider:** Adjustable background opacity right on the footer bar and in Settings, persisted separately for Mini Pad (`15%–100%`) and Fullscreen (`10%–100%`).
+- **Position Lock (`Pin`) & Floating Icon Collapse (`[X]`):** Lock Mini Pad geometry for 1:1 tablet-area mapping, or collapse the pad via `[X]` into a draggable floating icon (`_FloatingBubble`) that restores to its exact original position and size on click.
+- **Tabler SVG Icon Set & Custom App Icon:** Replaced toolbar, footer, and menu emojis with 29 HiDPI-rendered Tabler outline SVGs (`src/icons.py`, `assets/icons/`) and a custom InkScribe Pro vector/PNG/ICO app icon (`assets/app_icon.*`, bundled into `TabletNotAlici.spec`).
+- **Multi-Language UI & Handwriting Recognition:**
+  - Extensible JSON localization manager (`src/i18n.py`) with built-in Turkish (`tr.json`) and English (`en.json`), system-language auto-detection, live UI refresh, and one-click custom `.json` language pack import from Settings.
+  - Dynamic handwriting recognition language selector (`tanima_dili`) supporting Windows Ink installed recognizers and multi-language Gemini Vision prompts (`src/engine.py`).
+- **4-Tab Compact Settings Dialog:** Reorganized Settings into **General**, **Appearance**, **Pen**, and **AI & Hotkeys** tabs with custom-styled dark `QComboBox` and `QDoubleSpinBox` SVG controls (`src/settings_dialog.py`).
+- **Dedicated Bilingual User Guides:** Added `docs/USER_GUIDE.md` and `docs/USER_GUIDE_TR.md` and refreshed both `README.md` and `README_TR.md`.
+
+### Fixed
+
+- Enabled `WA_AlwaysShowToolTips` and styled `QToolTip` so button tooltips always appear on non-activating (`WS_EX_NOACTIVATE`) windows.
+- Improved `QMenu` minimum width and item padding so long localized menu items never clip.
+- Escaped `&` in the `AI & Hotkeys` / `AI & Kısayollar` tab label.
+
+---
+
 ## [3.0.0] - 2026-12-24
 
 ### Added

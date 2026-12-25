@@ -1,9 +1,13 @@
-# 🖊️ InkScribe Pro (TabletNote AI)
+<p align="center">
+  <img src="assets/app_icon.png" alt="InkScribe Pro" width="96" height="96">
+</p>
 
-> **Fast, hybrid handwriting-to-text note-taking app for graphics tablets and touch screens on Windows.**  
-> Powered by **Windows Ink (Offline)** and **Google Gemini Vision (Online AI)**.
+# InkScribe Pro
 
-[🇹🇷 Türkçe Dokümantasyon](README_TR.md)
+> **Fast, hybrid handwriting-to-text note-taking studio for graphics tablets and touch screens on Windows.**  
+> Powered by **Windows Ink (Offline)** and **Google Gemini Vision (Online AI)** — built with **PySide6 (Qt6)**.
+
+[🇹🇷 Türkçe README](README_TR.md) · [📖 User Guide (EN)](docs/USER_GUIDE.md) · [📖 Kullanım Talimatı (TR)](docs/USER_GUIDE_TR.md)
 
 [![CI & Tests](https://github.com/radpy-v4/inkscribe-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/radpy-v4/inkscribe-pro/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
@@ -14,76 +18,40 @@
 
 ---
 
-## 🌟 Highlights
+## ✨ Highlights
 
-- **⚡ Hybrid Recognition Engine:**
-  - **Offline (Windows Ink):** Local handwriting recognition powered by native Windows Ink APIs (`winrt.windows.ui.input.inking`) with real pen-pressure `InkPoint` delivery.
-  - **Online (Google Gemini Vision AI):** High-accuracy cloud AI recognition using **`gemini-2.5-flash-lite`** with automatic failover to **`gemini-2.5-flash`** (or any model selected via live API discovery).
-  - **Resilient Fallback & Zero Data Loss:** Automatically drops to offline Windows Ink on network/quota failures; if recognition returns empty, strokes are preserved in `[↶]` Undo so handwriting is never lost.
-- **✒️ PySide6 Stylus Pressure, Back-Eraser & Palm Rejection (`QTabletEvent`):**
-  - Captures real pen pressure (`0.0–1.0`) for variable-width anti-aliased `#00ffcc` ink rendering, 2× supersampled Gemini crops, and micro ghost-touch filtering (`min_basinc_esigi`).
-  - Supports flipping the stylus to its back-eraser (`PointerType.Eraser`) and ignores stray palm/touch input.
-- **⚙️ Native Settings & Live Model Test Dialog:**
-  - Manage your Gemini API key (stored in **Windows Credential Manager** via `keyring`), test & fetch available models live (`🔄 Modelleri Çek / Test Et`), pick your notes folder, and customize hotkeys directly from the `⚙️` dialog without editing `config.json`.
-- **🛡️ Explicit Privacy Consent:**
-  - Handwriting drawings are **never** transmitted to Google Cloud without explicit user confirmation via an interactive GUI dialog (`QMessageBox`, defaulting to **No**).
-- **⌨️ Leak-Free Win32 Hotkeys & Direct Unicode Auto-Type:**
-  - Registers global shortcuts via Win32 `RegisterHotKey` (`WM_HOTKEY`) so key combos do not leak into background IDEs, types directly without overwriting your Windows clipboard, and warns when an elevated Administrator (UIPI) window blocks input.
-- **🎯 Smart Jitter & Tremor Reduction (Adaptive Low-Pass Filter):**
-  - Eliminates digitizer sensor noise and hand jitter on budget drawing tablets (VEIKK, XP-Pen, Huion) using speed-adaptive dynamic low-pass filtering.
-  - Filters small coordinate fluctuations during slow writing and applies less smoothing to faster strokes.
-  - Aims to improve stroke appearance; recognition accuracy varies with hardware, handwriting, and language support.
-- **💬 Live 2-Line Note Preview & Floating Toast Notifications:**
-  - Displays the last 2 recognized notes directly on the pad's footer in real-time.
-  - Automatically loads and displays the latest notes whenever you switch between notebooks.
-  - Displays non-intrusive, temporary toast alerts (e.g., when undo is blocked) with distinct background shading.
-- **🖥️ Dual Display Modes with Non-Activating Focus:**
-  - **Floating Mini Pad:** Sleek dark-glass PIP (picture-in-picture) notepad that floats on top of your apps. Movable and resizable (DPI scaled). Equipped with Win32 `WS_EX_NOACTIVATE` so it never steals keyboard focus from Word, your browser, or code editor.
-  - **Transparent Full-Screen Overlay:** Annotate and take notes directly over your entire screen.
-- **↶ Smart Undo Buffer:**
-  - Stylus-friendly **`[↶]`** top bar button and **`Ctrl + Z`** keyboard shortcut in Full-Screen mode.
-  - Protects against accidental scratch-outs or clears without contaminating the restored canvas with scribble lines.
-  - Simultaneously reconstructs both the PIL image and native Windows Ink stroke containers.
-- **✍️ Intuitive In-Pad Gestures:**
-  - **Scratch-out:** Scribble over your drawing to instantly wipe the canvas clean (protected by oscillation density checks against cursive words).
-  - **Vertical Stroke / Enter Hook (↵):** Natural downward stroke creates a newline immediately (protected by Anti-S algorithms so letters like "S" or "s" never trigger false-positive newlines).
-- **📚 Floating Card Multi-Notebook Management (`defterler/`):**
-  - All notes are organized cleanly in the dedicated **`defterler/`** subfolder (existing root files are migrated automatically).
-  - Single compact dropdown button **`[📝 Genel ▾]`** on the top bar switches between `Genel`, `Ders Notları`, `Yapılacaklar`, `Fikirler`, and any custom user notebooks created via **`➕ Yeni Defter Oluştur...`**.
-  - Interactive popup card includes **`📂 Bu Defteri Aç (.txt)`** and **`📁 Defterler Klasörünü Aç`** to open files and folders in Windows Explorer instantly.
-  - In **Yapılacaklar (To-Do)**, sequential handwritten words append to the current item with spacing; a new task item (`[ ] `) starts only upon drawing an Enter Hook (↵) or clicking `[↵ Gönder]`.
-- **🛡️ Privacy-First Logging & No Idle Polling:**
-  - Handwritten notes are never logged as plaintext; only length and status are tracked.
-  - Built-in `RotatingFileHandler` (128 KB cap, WARNING and ERROR levels only) prevents disk bloat and eliminates unnecessary I/O.
-  - No continuous drawing loop runs while the canvas is idle; actual CPU use depends on Windows and the system.
+- **⚡ Hybrid Multi-Language Recognition:**
+  - **Offline (Windows Ink):** Local, hardware-accelerated handwriting recognition (`winrt.windows.ui.input.inking`) with real pen-pressure `InkPoint` delivery and selectable Windows Ink language packs.
+  - **Online (Google Gemini Vision AI):** High-accuracy cloud recognition (`gemini-2.5-flash-lite` / `gemini-2.5-flash` or any live-discovered model) with multi-language prompt support and automatic offline fallback.
+  - **Zero Data Loss & Explicit Privacy Consent:** Drawings are never sent to Google Cloud without explicit confirmation; failed recognitions automatically restore strokes to the 20-step Undo stack.
+- **🖱️ Ghost Canvas (Mouse Pass-Through, Pen Capture):**
+  - Uses Win32 Raw Input (`WM_INPUT`) + `WS_EX_TRANSPARENT` to distinguish physical mouse vs. stylus across all tablet brands (VEIKK, Wacom, Huion, XP-Pen, Surface).
+  - Click, scroll, and read the app underneath with your mouse while the transparent pad stays in place — bring your stylus near the tablet and InkScribe immediately captures your ink.
+- **🎨 Pro Dark Studio UI & Floating Workflow:**
+  - Crisp **Tabler SVG** icon set, custom vector app icon, and **live canvas opacity slider** (remembered separately for Mini Pad and Fullscreen).
+  - **Position Lock (`Pin`)** keeps the pad anchored for 1:1 tablet-area mapping; **`[X]`** collapses the pad into a draggable **floating icon** that restores to its exact original position and size in one click.
+  - Non-activating Win32 focus (`WS_EX_NOACTIVATE`) so your editor, browser, or chat box never loses keyboard focus.
+- **🌍 Extensible Localization (TR / EN + Custom `.json`):**
+  - Built-in **English** and **Turkish** UI with auto system-language detection, plus one-click **`.json` language pack import** directly from Settings.
+- **✒️ True Stylus Fidelity (`QTabletEvent`):**
+  - Real pressure-sensitive variable-width `#00ffcc` ink, back-eraser support (`PointerType.Eraser`), palm rejection, micro-touch pressure threshold (`min_basinc_esigi`), and speed-adaptive jitter smoothing (Adaptive Low-Pass Filter).
+- **⚙️ 4-Tab Native Settings & Secure Secrets:**
+  - Clean tabbed Settings (**General**, **Appearance**, **Pen**, **AI & Hotkeys**) with **Windows Credential Manager** (`keyring`) API key storage and live Gemini model discovery.
+- **📚 Multi-Notebook Management (`defterler/`) & Smart Gestures:**
+  - Switch between `Genel`, `Ders Notları`, `Yapılacaklar`, `Fikirler`, or custom notebooks; scratch-out to erase, optional Enter/Tab/Undo gestures, leak-free Win32 `RegisterHotKey` shortcuts, and clipboard-safe direct Unicode auto-type.
 
 ---
 
-## ⌨️ Controls & Shortcuts
+## ⌨️ Core Shortcuts
 
-| Shortcut / Button | Supported Mode | Description |
+| Shortcut | Scope | Action |
 | :--- | :--- | :--- |
-| **`Ctrl+Alt+N`** | Global (Always) | Toggle Note Pad display (configurable in config.json) |
-| **`Ctrl+Alt+M`** | Global (Always) | Switch between Floating Mini Pad and Full-Screen Mode |
-| **`Ctrl+Alt+O`** | Global (Always) | Cycle Output Target: **Dual (Screen+TXT)** ➔ **Screen Only** ➔ **TXT Only** |
-| **`[📓 Not Defteri ▾]`** | Mini Pad & Full-Screen | Open dropdown card: switch notebook, view active `.txt`, or open `defterler/` folder |
-| **`[↵ Gönder]` Button** | Mini Pad & Full-Screen | Convert and transmit handwriting immediately without waiting (inserts newline if empty) |
-| **`[⏱️ Timeout]` Button** | Mini Pad Bottom Bar | Cycle writing timeout with one tap (1.5s ➔ 2.5s ➔ 3.5s ➔ 5.0s ➔ Manual) |
-| **`[🎯 Output]` Button** | Mini Pad Bottom Bar & Full-Screen | One-click toggle between output targets (Dual / Screen Only / TXT Only) |
-| **`[↶]` Button** | Mini Pad & Full-Screen | Undo last cleared or scratched-out drawing |
-| **`[Temizle]` Button** | Mini Pad & Full-Screen | Clear canvas (saved to undo buffer) |
-| **`[Tab ⇥]` Button** | Mini Pad & Full-Screen | Send immediate Tab key to active target window (jump to next form field / cell) |
-| **`Enter Hook (↵)`** | Stylus / Pen Gesture | Draw a downward stroke turning left (↵) or vertical flick to start a new line / to-do item (Anti-S protected) |
-| **`Strike-left (←)`** | Stylus / Pen Gesture | Quick right-to-left stroke to undo last drawn stroke or restore cleared canvas |
-| **`Flick-right (→)`** | Stylus / Pen Gesture | Quick left-to-right stroke to send Tab key to active app (pastes written text first if present) |
-| **`Scratch-out`** | Stylus / Pen Gesture | Erase stroke and clear pad (recoverable via ↶ button) |
-| **`Ctrl + Z`** | Full-Screen Mode | Undo last cleared drawing |
-| **`Enter`** | Full-Screen Mode | Convert drawing to text immediately |
-| **`Esc`** | Full-Screen Mode | Hide drawing pad |
-| **`Shift + Esc`** | Full-Screen Mode | Exit application completely |
+| **`Ctrl + Alt + N`** | Global | Show / hide the note pad |
+| **`Ctrl + Alt + M`** | Global | Toggle Floating Mini Pad ↔ Transparent Fullscreen |
+| **`Ctrl + Alt + O`** | Global | Cycle Output Target: **Both (Screen+TXT)** → **Screen Only** → **TXT Only** |
+| **`Enter` / `Ctrl + Z` / `Esc`** | In-Window (Fullscreen) | Send immediately / Undo / Hide (`Shift + Esc` to quit) |
 
-> **ℹ️ Keyboard Focus in Mini Pad Mode:**  
-> The Floating Mini Pad utilizes Windows `WS_EX_NOACTIVATE` window styling so your background application (Word, Notion, VS Code, Browser, etc.) keeps its physical typing focus and text cursor untouched while you write notes with your stylus. Therefore, hardware keyboard strokes (`Esc`, `Enter`, `Ctrl+Z`) continue to route to your underlying app. In Floating Mini Pad mode, all interactions are performed directly via stylus/touch controls (`[↶]`, `[Temizle]`, `[✕]` buttons and gestures). Keyboard shortcuts are active in **Full-Screen** overlay mode.
+> 📖 For full toolbar explanations, stylus gestures, custom `.json` language packs, and troubleshooting, see the **[User Guide (docs/USER_GUIDE.md)](docs/USER_GUIDE.md)**.
 
 ---
 
@@ -91,109 +59,74 @@
 
 ### 1. Prerequisites
 - **OS:** Windows 10 or Windows 11
-- **Python:** 3.10 or higher
-- **Graphics Tablet or Stylus:** Wacom, VEIKK, XP-Pen, Huion, or any Windows Pen/Touch compatible device.
-  > 💡 **Recommended Tablet Driver Settings (VEIKK, XP-Pen, Huion, Wacom):**  
-  > 1. **Windows Ink:** Ensure the **"Windows Ink"** checkbox is enabled in your tablet driver settings (essential for low-latency digitizer integration and smooth handwriting).  
-  > 2. **Screen Mapping:**
-  >    * **For Full-Screen Mode:** Set to **"Full Screen (Display 1)"**. *(If using dual/multi-monitors, select the specific active monitor rather than "All Displays" to prevent horizontal aspect ratio distortion).*  
-  >    * ⭐ **Pro-Tip for Floating Mini Pad (1:1 Pad Mapping):** In your tablet driver's *Mapping* tab, map the active screen area directly to the Mini Pad's desktop bounding box (for 1080p: approx `X: 1009, Y: 607, W: 875, H: 406`), with Tablet Area set to **Full Tablet (100%)**. This dedicates your entire physical tablet surface solely to the writing canvas, providing a natural, pen-on-paper feel with maximum precision.  
-  > 3. **Tablet Area & Mode:** Set cursor type to **"Pen / Absolute Mode"** (avoid Mouse/Relative mode). Enable **"Keep Aspect Ratio"** if available for 1:1 geometric drawing fidelity.
-- *(Recommended)* Ensure your language handwriting pack is installed in Windows:
-  > *Settings > Time & Language > Language & Region > Preferred Language > Options > **Handwriting**.*
+- **Python:** 3.10+
+- **Tablet / Stylus:** Wacom, VEIKK, XP-Pen, Huion, or any Windows Ink / Pen compatible device (enable **Windows Ink** in your tablet driver for best results).
+- *(Optional)* Install your language's Windows Handwriting pack under *Settings → Time & Language → Language & Region → Options → Handwriting*.
 
-### 2. Clone the Repository
+### 2. Install & Run
 ```bash
 git clone https://github.com/radpy-v4/inkscribe-pro.git
 cd inkscribe-pro
-```
-
-### 3. Install Dependencies
-```bash
 pip install -r requirements.txt
-```
-
-### 4. Configuration (Optional Gemini Vision AI)
-Launch the app and click **`⚙️`** on the top bar (or open **Settings / API Key** from the system tray) to paste your [Google AI Studio](https://aistudio.google.com/) API key — it is saved securely in **Windows Credential Manager** and you can click **`🔄 Modelleri Çek / Test Et`** to verify connectivity and fetch live models.
-
-*(Alternatively, set the `GEMINI_API_KEY` environment variable. Without a key, InkScribe Pro runs 100% offline using Windows Ink.)*
-
----
-
-## 🏃 Run Application
-
-```bash
 python app.py
 ```
-*(For headless background execution without a console window, run `pythonw app.py`).*
+*(Run `pythonw app.py` for background execution without a console window.)*
 
-Press **`Ctrl+Alt+N`** anywhere in Windows to bring up the notepad and start writing with your pen!
+### 3. Optional Gemini Vision AI Setup
+Click the **Settings** (gear) icon on the pad or in the system tray → **AI & Hotkeys**, paste your [Google AI Studio](https://aistudio.google.com/) API key (stored securely in **Windows Credential Manager**), and click **Fetch / Test Models**. Without a key, InkScribe Pro runs 100% offline with Windows Ink.
 
 ---
 
-## 🧪 Running Unit Tests
+## 🧪 Tests & Standalone Build
 
-Run the hardware-independent logic and algorithm test suite:
 ```bash
+# Run unit & safety test suite
 python -m pytest tests/ -v
-```
 
----
-
-## 📦 Build Standalone Executable (.exe)
-
-You can package the application into a standalone Windows binary using the automated build script (which executes the test suite first and then compiles the single-file executable):
-
-```cmd
-:: Windows CMD / Double Click
+# Build single-file Windows executable (runs tests first)
 build.bat
 ```
-
-*(Or directly via PyInstaller: `pyinstaller TabletNotAlici.spec`)*
-
-The compiled single-file executable will be located in `dist/TabletNotAlici.exe`. In standalone mode, user settings, notebooks, and logs are safely and persistently stored under `%APPDATA%\InkScribePro` to prevent temporary `_MEIPASS` data loss.
+*(The compiled binary is written to `dist/TabletNotAlici.exe`; standalone user data is stored persistently under `%APPDATA%\InkScribePro`.)*
 
 ---
 
-## 🏗️ Modular Architecture
-
-The codebase is organized into clean, single-responsibility modules:
+## 🏗️ Architecture
 
 ```text
 inkscribe-pro/
+├── app.py                   # Entry point (auto-selects .venv when present)
 ├── src/
-│   ├── __init__.py        # Package exports with lazy UI loading
-│   ├── config.py          # ConfigManager, keyring secrets & persistent window geometry
-│   ├── engine.py          # RecognitionEngine: Windows Ink (Offline) & Gemini Vision (Online)
-│   ├── filter.py          # Pressure-aware TitremeFiltresi (Adaptive Low-Pass)
-│   ├── gestures.py        # Scratch-out, Enter hook, Undo, and Tab gesture algorithms
-│   ├── input.py           # Lock-protected foreground-validated Unicode injector
-│   ├── session.py         # StrokePoint, UndoManager, PIL & WinRT InkPoint builders
-│   ├── storage.py         # NotebookManager, multi-notebooks & text formatting
-│   ├── window.py          # Win32 WS_EX_NOACTIVATE window style controller
-│   ├── canvas.py          # InkCanvasWidget: PySide6 QTabletEvent pressure/eraser canvas
-│   ├── settings_dialog.py # AyarlarDialog: Native Settings & API Key dialog
-│   ├── tray.py            # TrayManager: Native Qt QSystemTrayIcon system tray
-│   ├── ui.py              # ArkaPlanNotDonusturucu: PySide6 window & workflow controller
-│   └── safe_ui.py         # Backwards-compatible entry point
-├── app.py                 # Lightweight main entry point
-├── tests/
-│   ├── test_logic.py      # Gesture, recognition, and storage logic tests
-│   └── test_safety.py     # Safety, PySide6 pressure/eraser, and regression tests
-├── TabletNotAlici.spec    # Minimal PySide6 PyInstaller build specification
-└── config.example.json    # Example user configuration
+│   ├── ui.py                # Main PySide6 window, floating bubble & workflow controller
+│   ├── canvas.py            # QTabletEvent pressure-sensitive & eraser drawing canvas
+│   ├── settings_dialog.py   # 4-tab Settings, language import & live API test dialog
+│   ├── tray.py              # Native QSystemTrayIcon & SVG-themed context menu
+│   ├── engine.py            # Hybrid RecognitionEngine (Windows Ink + Gemini Vision)
+│   ├── window.py            # Win32 WS_EX_NOACTIVATE, WS_EX_TRANSPARENT & Raw Input detector
+│   ├── hotkeys.py           # Leak-free Win32 RegisterHotKey manager (with pynput fallback)
+│   ├── input.py             # Foreground-validated Unicode auto-type injector
+│   ├── filter.py            # Speed-adaptive jitter stabilization filter
+│   ├── gestures.py          # Scratch-out, Enter hook, Undo & Tab gesture detectors
+│   ├── session.py           # StrokePoint, UndoManager, PIL & WinRT InkPoint builders
+│   ├── storage.py           # Multi-notebook manager (defterler/)
+│   ├── config.py            # ConfigManager, keyring secrets & persistent state
+│   ├── i18n.py              # Extensible JSON localization manager
+│   └── icons.py             # HiDPI Tabler SVG & custom app icon renderer
+├── assets/
+│   ├── app_icon.svg/.png/.ico  # Custom InkScribe Pro vector/raster/EXE icon
+│   ├── icons/               # Bundled Tabler outline SVG icons
+│   └── locales/             # Built-in tr.json & en.json language packs
+├── docs/
+│   ├── USER_GUIDE.md        # Detailed English User Guide
+│   └── USER_GUIDE_TR.md     # Detailed Turkish User Guide
+├── tests/                   # Hardware-independent logic & safety test suite
+├── TabletNotAlici.spec      # PyInstaller standalone build spec
+└── config.example.json      # Example configuration
 ```
 
 ---
 
-## 🤝 Contributing & Security
+## 🤝 Contributing, Security & License
 
-- Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
-- For security and privacy details or vulnerability reporting, see [SECURITY.md](SECURITY.md).
-- Release history is tracked in [CHANGELOG.md](CHANGELOG.md).
-
----
-
-## 📄 License
-
-This project is open-source and licensed under the [MIT License](LICENSE).
+- Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- Security & privacy details: [SECURITY.md](SECURITY.md) · Release notes: [CHANGELOG.md](CHANGELOG.md).
+- Licensed under the [MIT License](LICENSE).

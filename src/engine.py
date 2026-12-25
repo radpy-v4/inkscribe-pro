@@ -14,8 +14,28 @@ except Exception as _e:
     logger.warning(f"[Windows Ink] winrt import edilemedi: {_e}")
 
 
+SUPPORTED_RECOGNITION_LANGUAGES = [
+    ("auto", "Auto (Multi-Language)", ()),
+    ("tr", "Türkçe (Turkish)", ("turkish", "türk", "tr-", "tr")),
+    ("en", "English", ("english", "en-us", "en-gb", "en-")),
+    ("de", "Deutsch (German)", ("german", "deutsch", "de-")),
+    ("fr", "Français (French)", ("french", "français", "francais", "fr-")),
+    ("es", "Español (Spanish)", ("spanish", "español", "espanol", "es-")),
+    ("it", "Italiano (Italian)", ("italian", "italiano", "it-")),
+    ("pt", "Português (Portuguese)", ("portuguese", "português", "pt-")),
+    ("ru", "Русский (Russian)", ("russian", "русский", "ru-")),
+    ("ar", "العربية (Arabic)", ("arabic", "ar-")),
+    ("ja", "日本語 (Japanese)", ("japanese", "ja-")),
+    ("ko", "한국어 (Korean)", ("korean", "ko-")),
+    ("zh", "中文 (Chinese)", ("chinese", "zh-")),
+]
+
+_LANG_LABELS = {code: label for code, label, _ in SUPPORTED_RECOGNITION_LANGUAGES}
+_LANG_MATCH_TOKENS = {code: tokens for code, _, tokens in SUPPORTED_RECOGNITION_LANGUAGES}
+
+
 def gemini_metin_ayristir(candidate):
-    """Gemini API aday yanıtından temiz Türkçe metni ayıklar."""
+    """Gemini API aday yanıtından temiz el yazısı metnini ayıklar."""
     finish_reason = candidate.get('finishReason', '')
     if finish_reason and finish_reason != 'STOP':
         logger.warning(f"[AI Vision] Sıradışı finishReason: {finish_reason}")
@@ -37,11 +57,14 @@ def gemini_metin_ayristir(candidate):
     geveze_kaliplar = (
         "herhangi bir el yazısı", "el yazısı bulunamadı", "el yazısı göremiyorum",
         "metin bulunamadı", "metin göremiyorum", "okunabilir bir metin yok",
-        "görselde el yazısı yok", "yazı bulunamadı", "görselde yazı yok"
+        "görselde el yazısı yok", "yazı bulunamadı", "görselde yazı yok",
+        "no handwritten text", "no text found", "no readable text",
+        "cannot see any text", "there is no text", "no text in the image",
     )
     red_baslangiclari = (
         "görüntüde ", "görselde ", "resimde ", "bu görselde ", "bu görüntüde ",
-        "üzgünüm", "maalesef", "herhangi bir ", "el yazısı ", "metin ", "okunabilir ", "yazı bulunamadı"
+        "üzgünüm", "maalesef", "herhangi bir ", "el yazısı ", "metin ", "okunabilir ", "yazı bulunamadı",
+        "sorry", "i cannot ", "i can't ", "there is no ", "no text", "the image ",
     )
     if temiz_cumle in geveze_kaliplar or (
         temiz_cumle.startswith(red_baslangiclari) and any(k in temiz_cumle for k in geveze_kaliplar)
@@ -54,7 +77,7 @@ def gemini_metin_ayristir(candidate):
 class WindowsInkRecognizer:
     """100% Çevrimdışı, Donanım Hızlandırmalı Yerel Windows Ink El Yazısı Motoru."""
 
-    def __init__(self):
+    def __init__(self, lang="auto"):
         if not inking:
             logger.warning("[Windows Ink] winrt modülü bulunamadı. Offline motor devre dışı.")
             self.ink_container = None
@@ -64,16 +87,49 @@ class WindowsInkRecognizer:
         logger.info("[1/3] Windows Yerel El Yazısı Tanıma Motoru (Windows Ink) başlatılıyor...")
         self.ink_container = inking.InkRecognizerContainer()
         self.secilen_motor_adi = "Varsayılan"
-        try:
-            for r in self.ink_container.get_recognizers():
-                name = r.name.lower()
-                if "turkish" in name or "türk" in name or name.startswith("tr-") or name == "tr":
-                    self.ink_container.set_default_recognizer(r)
-                    self.secilen_motor_adi = r.name
-                    break
-        except Exception as e:
-            logger.warning(f"[Windows Ink] Dil tanıyıcı listesi taranırken istisna ({e}). Varsayılan motor devrede.")
+        self.set_language(lang)
         logger.info(f"[2/3] El yazısı motoru hazır: {self.secilen_motor_adi} (100% Çevrimdışı & Donanım Hızlandırmalı)")
+
+    def available_recognizers(self):
+        if not self.ink_container:
+            return []
+        try:
+            return [r.name for r in self.ink_container.get_recognizers()]
+        except Exception:
+            return []
+
+    def set_language(self, lang="auto"):
+        if not self.ink_container:
+            return self.secilen_motor_adi
+        req = str(lang or "auto").strip()
+        req_lower = req.lower()
+        try:
+            recognizers = list(self.ink_container.get_recognizers())
+            if not recognizers:
+                return self.secilen_motor_adi
+            if req_lower == "auto":
+                tokens = _LANG_MATCH_TOKENS.get("tr", ())
+            else:
+                tokens = _LANG_MATCH_TOKENS.get(req_lower, (req_lower,))
+
+            chosen = None
+            for r in recognizers:
+                name = r.name.lower()
+                if name == req_lower:
+                    chosen = r
+                    break
+            if chosen is None:
+                for r in recognizers:
+                    name = r.name.lower()
+                    if any(tok in name for tok in tokens):
+                        chosen = r
+                        break
+            if chosen is not None:
+                self.ink_container.set_default_recognizer(chosen)
+                self.secilen_motor_adi = chosen.name
+        except Exception as e:
+            logger.warning(f"[Windows Ink] Dil tanıyıcı seçilirken istisna ({e}). Varsayılan motor devrede.")
+        return self.secilen_motor_adi
 
     @staticmethod
     def _aday_sec(candidates, turkce_sezgi=False):
@@ -117,6 +173,27 @@ class GeminiVisionRecognizer:
         'Görselde hiçbir el yazısı veya metin yoksa sadece "NO_TEXT" yaz. '
         'Başka hiçbir açıklama yapma:'
     )
+
+    @classmethod
+    def istek_metni_olustur(cls, tanima_dili="auto"):
+        code = str(tanima_dili or "auto").strip()
+        code_lower = code.lower()
+        if code_lower == "tr":
+            return cls._ISTEK_METNI
+        if code_lower == "auto":
+            return (
+                'Transcribe only the handwritten text in this image in its original language, '
+                'preserving exact spelling and diacritics without translating. '
+                'If there is no handwritten text, reply only with "NO_TEXT". '
+                'Do not add any explanation:'
+            )
+        lang_label = _LANG_LABELS.get(code_lower, code)
+        return (
+            f'Transcribe only the handwritten {lang_label} text in this image, '
+            'preserving exact spelling and diacritics. '
+            'If there is no handwritten text, reply only with "NO_TEXT". '
+            'Do not add any explanation:'
+        )
 
     @staticmethod
     def modelleri_listele(api_key, timeout=4.0):
@@ -170,9 +247,10 @@ class GeminiVisionRecognizer:
 
     @classmethod
     def _payload_olustur(cls, b64_data, model_adi, config_mgr):
+        istek = cls.istek_metni_olustur(getattr(config_mgr, "tanima_dili", "auto"))
         payload = {
             'contents': [{'parts': [
-                {'text': cls._ISTEK_METNI},
+                {'text': istek},
                 {'inline_data': {'mime_type': 'image/jpeg', 'data': b64_data}}
             ]}],
             'generationConfig': {'temperature': 0.0, 'maxOutputTokens': 500}

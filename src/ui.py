@@ -6,8 +6,8 @@ import threading
 import time
 from PIL import Image, ImageChops
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QFont, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizeGrip,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -46,6 +47,8 @@ from .gestures import (
     soldan_saga_cizgi_jesti_mi,
 )
 from .hotkeys import GlobalHotkeyManager, extract_wm_hotkey_id
+from .i18n import set_global_language, t
+from .icons import app_icon, app_pixmap, svg_icon, svg_pixmap
 from .input import InputInjector
 from .session import (
     StrokePoint,
@@ -58,7 +61,7 @@ from .session import (
 from .settings_dialog import AyarlarDialog
 from .storage import NotebookManager
 from .tray import TrayManager
-from .window import WindowStyleController
+from .window import RawInputPenDetector, WindowStyleController
 
 user32 = getattr(ctypes.windll, "user32", None) if hasattr(ctypes, "windll") else None
 Point = StrokePoint
@@ -90,7 +93,11 @@ class _DraggableHeader(QFrame):
         self._drag_offset = None
 
     def mousePressEvent(self, event):
-        if not self._controller.tam_ekran_mi and event.button() == Qt.MouseButton.LeftButton:
+        if (
+            not self._controller.tam_ekran_mi
+            and not getattr(self._controller.config, "pad_kilitli", False)
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
             self._dragging = True
             self._drag_offset = event.globalPosition().toPoint() - self._controller.window.frameGeometry().topLeft()
             event.accept()
@@ -164,6 +171,11 @@ class _InkScribeWindow(QWidget):
             mgr = getattr(self._controller, "hotkey_listener", None)
             if mgr is not None and hasattr(mgr, "handle_hotkey_id") and mgr.handle_hotkey_id(hk_id):
                 return True, 0
+        raw_det = getattr(self._controller, "raw_input_detector", None)
+        if raw_det is not None:
+            kaynak = raw_det.parse_wm_input(event_type, message)
+            if kaynak is not None:
+                self._controller._raw_input_olayi(kaynak)
         return super().nativeEvent(event_type, message)
 
 
@@ -175,6 +187,133 @@ def _buton_stili(renk, bg_renk, hover_bg=None):
         f"font-family: 'Segoe UI'; font-size: 9pt; font-weight: bold; }}"
         f"QPushButton:hover {{ background-color: {hover}; }}"
     )
+
+
+_TOOLTIP_STILI = (
+    "QToolTip { background-color: #0f172a; color: #f8fafc; "
+    "border: 1px solid #38bdf8; border-radius: 4px; padding: 4px 8px; "
+    "font-family: 'Segoe UI'; font-size: 9pt; }"
+)
+
+_MENU_STILI = (
+    "QMenu { background-color: #0f172a; color: #e2e8f0; border: 1px solid #0284c7; "
+    "border-radius: 6px; padding: 4px; min-width: 230px; font-family: 'Segoe UI'; font-size: 9.5pt; }"
+    "QMenu::item { padding: 6px 20px 6px 10px; border-radius: 4px; }"
+    "QMenu::item:selected { background-color: #0284c7; color: #ffffff; }"
+    "QMenu::separator { height: 1px; background: #1e293b; margin: 4px 8px; }"
+)
+
+
+class _FloatingBubble(QWidget):
+    """Katlanmış durumda ekranda yüzen, sürüklenebilir, tek tıkla pedi orijinal konumunda açan simge."""
+
+    def __init__(self, controller):
+        super().__init__()
+        self._controller = controller
+        self._press_global = None
+        self._drag_offset = None
+        self._dragged = False
+        self._hovered = False
+
+        self.setFixedSize(52, 52)
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(t("tip.bubble"))
+        self._styles = WindowStyleController(self, user32)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._styles.noactivate_ayarla()
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        bg = QColor(14, 116, 144, 235) if self._hovered else QColor(15, 23, 42, 230)
+        border = QColor("#00ffcc") if self._hovered else QColor("#38bdf8")
+        painter.setBrush(bg)
+        painter.setPen(QPen(border, 2.2))
+        painter.drawEllipse(3, 3, self.width() - 6, self.height() - 6)
+
+        pm = app_pixmap(34)
+        if pm is not None:
+            x = (self.width() - 34) // 2
+            y = (self.height() - 34) // 2
+            painter.drawPixmap(x, y, pm)
+        else:
+            font = QFont("Segoe UI Emoji", 17)
+            painter.setFont(font)
+            painter.setPen(QColor("#f8fafc"))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "✍️")
+        painter.end()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_global = event.globalPosition().toPoint()
+            self._drag_offset = self._press_global - self.frameGeometry().topLeft()
+            self._dragged = False
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.RightButton:
+            self._sag_tik_menusu_goster(event.globalPosition().toPoint())
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._press_global is not None and self._drag_offset is not None:
+            cur = event.globalPosition().toPoint()
+            if (cur - self._press_global).manhattanLength() >= 6:
+                self._dragged = True
+            if self._dragged:
+                new_pos = cur - self._drag_offset
+                self.move(new_pos)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._press_global is not None:
+            was_dragged = self._dragged
+            self._press_global = None
+            self._drag_offset = None
+            self._dragged = False
+            if was_dragged:
+                self._controller._bubble_konumunu_kaydet()
+            else:
+                self._controller.yuzer_simgeyi_ac()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def _sag_tik_menusu_goster(self, global_pos):
+        menu = QMenu(self)
+        menu.setStyleSheet(_MENU_STILI)
+        menu.addAction(svg_icon("pencil", "#38bdf8", 15), t("menu.restore_pad")).triggered.connect(
+            self._controller.yuzer_simgeyi_ac
+        )
+        menu.addSeparator()
+        menu.addAction(svg_icon("x", "#ef4444", 15), t("menu.hide_completely")).triggered.connect(
+            self._controller.yazma_modunu_kapat
+        )
+        menu.exec(global_pos)
 
 
 class ArkaPlanNotDonusturucu:
@@ -192,8 +331,11 @@ class ArkaPlanNotDonusturucu:
 
         # Çekirdek modüller
         self.config = ConfigManager(APP_DIR)
+        set_global_language(getattr(self.config, "ui_dili", "auto"), app_dir=self.config.app_dir)
         self.storage = NotebookManager(self.config.notes_dir)
         self.engine = RecognitionEngine()
+        if getattr(self.engine, "windows_ink", None) is not None and hasattr(self.engine.windows_ink, "set_language"):
+            self.engine.windows_ink.set_language(getattr(self.config, "tanima_dili", "auto"))
         self.tray = TrayManager(self)
 
         # Ekran boyutları
@@ -248,10 +390,22 @@ class ArkaPlanNotDonusturucu:
         self._toast_timer.timeout.connect(self._toast_temizle_ve_guncelle)
 
         # Arayüz kurulumu
+        self.raw_input_detector = RawInputPenDetector(user32_module=user32, logger=logger)
+        self._son_kalem_raw_zamani = 0.0
+        self.katli_mi = False
+        self.floating_bubble = _FloatingBubble(self)
         self.window.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.window.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips, True)
+        if not self.qt_app.styleSheet():
+            self.qt_app.setStyleSheet(_TOOLTIP_STILI)
         self.window.setMinimumSize(680, 280)
+        ic = app_icon(64)
+        if ic is not None and not ic.isNull():
+            self.window.setWindowIcon(ic)
+            self.qt_app.setWindowIcon(ic)
         self._arayuz_olustur()
+        self.dil_metinlerini_yenile()
         self._canvas_ayarlarini_senkronla()
         self.pencere_boyutunu_guncelle()
 
@@ -292,60 +446,103 @@ class ArkaPlanNotDonusturucu:
         h_layout.setContentsMargins(10, 4, 8, 4)
         h_layout.setSpacing(6)
 
-        self.lbl_baslik = QLabel("✍️ INKSCRIBE PRO")
+        self.lbl_logo = QLabel()
+        self.lbl_logo.setStyleSheet("border: none; background: transparent;")
+        logo_pm = app_pixmap(22)
+        if logo_pm is not None:
+            self.lbl_logo.setPixmap(logo_pm)
+        h_layout.addWidget(self.lbl_logo)
+
+        self.lbl_baslik = QLabel("INKSCRIBE PRO")
         self.lbl_baslik.setStyleSheet(
             "color: #38bdf8; font-family: 'Segoe UI'; font-size: 9.5pt; font-weight: bold; border: none;"
         )
         h_layout.addWidget(self.lbl_baslik)
 
+        ic_size = QSize(15, 15)
+
         self.btn_defter = QPushButton()
+        self.btn_defter.setIcon(svg_icon("notebook", "#38bdf8", 15))
+        self.btn_defter.setIconSize(ic_size)
+        self.btn_defter.setToolTip("Aktif not defterini değiştir, yeni defter aç veya TXT dosyasını görüntüle")
         self.btn_defter.setStyleSheet(_buton_stili("#38bdf8", "#0f2b48", "#164e63"))
         self.btn_defter.clicked.connect(self._defter_menusu_goster)
         h_layout.addWidget(self.btn_defter)
 
         h_layout.addStretch(1)
 
-        self.btn_tab = QPushButton("Tab ⇥")
+        self.btn_tab = QPushButton("Tab")
+        self.btn_tab.setIcon(svg_icon("indent-increase", "#a78bfa", 15))
+        self.btn_tab.setIconSize(ic_size)
+        self.btn_tab.setToolTip("Aktif uygulamaya Tab tuşu gönder (girinti ekle)")
         self.btn_tab.setStyleSheet(_buton_stili("#a78bfa", "#4c1d95", "#5b21b6"))
         self.btn_tab.clicked.connect(self._tab_butonu_tiklandi)
         h_layout.addWidget(self.btn_tab)
 
         self.btn_ai = QPushButton()
+        self.btn_ai.setIconSize(ic_size)
+        self.btn_ai.setToolTip("Gemini Vision AI Hibrit modunu aç/kapat (çevrimdışı Windows Ink ↔ çevrimiçi AI)")
         self.btn_ai.clicked.connect(lambda: self.toggle_ai_modu())
         h_layout.addWidget(self.btn_ai)
 
-        self.btn_gonder = QPushButton("↵ Gönder")
+        self.btn_gonder = QPushButton("Gönder")
+        self.btn_gonder.setIcon(svg_icon("corner-down-left", "#34d399", 15))
+        self.btn_gonder.setIconSize(ic_size)
+        self.btn_gonder.setToolTip("Tuvaldeki el yazısını hemen metne dönüştür ve aktar (Enter)")
         self.btn_gonder.setStyleSheet(_buton_stili("#34d399", "#064e3b", "#065f46"))
         self.btn_gonder.clicked.connect(self.aninda_donustur)
         h_layout.addWidget(self.btn_gonder)
 
-        self.btn_geri_al = QPushButton("↶")
+        self.btn_geri_al = QPushButton()
+        self.btn_geri_al.setIcon(svg_icon("arrow-back-up", "#38bdf8", 16))
+        self.btn_geri_al.setIconSize(QSize(16, 16))
         self.btn_geri_al.setToolTip("Son çizgiyi veya silinen tuvali geri al (Ctrl+Z)")
         self.btn_geri_al.setStyleSheet(_buton_stili("#38bdf8", "#0369a1", "#0284c7"))
         self.btn_geri_al.clicked.connect(self.geri_al)
         h_layout.addWidget(self.btn_geri_al)
 
         self.btn_temizle = QPushButton("Temizle")
+        self.btn_temizle.setIcon(svg_icon("eraser", "#f59e0b", 15))
+        self.btn_temizle.setIconSize(ic_size)
+        self.btn_temizle.setToolTip("Tuvali temizle (Geri Al veya Ctrl+Z ile geri alınabilir)")
         self.btn_temizle.setStyleSheet(_buton_stili("#f59e0b", "#78350f", "#92400e"))
         self.btn_temizle.clicked.connect(lambda: self.ekrani_temizle(yedekle=True))
         h_layout.addWidget(self.btn_temizle)
 
-        self.btn_ayarlar = QPushButton("⚙️")
+        self.btn_hayalet = QPushButton()
+        self.btn_hayalet.setIconSize(QSize(16, 16))
+        self.btn_hayalet.setToolTip("Hayalet Tuval: Mouse alttaki uygulamaya geçer, kalem tuvale yazar")
+        self.btn_hayalet.clicked.connect(self.toggle_hayalet_tuval)
+        h_layout.addWidget(self.btn_hayalet)
+
+        self.btn_kilitle = QPushButton()
+        self.btn_kilitle.setIconSize(QSize(16, 16))
+        self.btn_kilitle.setToolTip("Mini Pad konumunu ve boyutunu kilitle/aç")
+        self.btn_kilitle.clicked.connect(self.toggle_pad_kilidi)
+        h_layout.addWidget(self.btn_kilitle)
+
+        self.btn_ayarlar = QPushButton()
+        self.btn_ayarlar.setIcon(svg_icon("settings", "#cbd5e1", 16))
+        self.btn_ayarlar.setIconSize(QSize(16, 16))
         self.btn_ayarlar.setToolTip("Ayarlar ve API Anahtarı")
         self.btn_ayarlar.setStyleSheet(_buton_stili("#cbd5e1", "#334155", "#475569"))
         self.btn_ayarlar.clicked.connect(self.ayarlari_ac)
         h_layout.addWidget(self.btn_ayarlar)
 
-        self.btn_mod = QPushButton("⛶")
+        self.btn_mod = QPushButton()
+        self.btn_mod.setIcon(svg_icon("maximize", "#94a3b8", 16))
+        self.btn_mod.setIconSize(QSize(16, 16))
         self.btn_mod.setToolTip("Tam Ekran / Yüzen Mini Pad (Ctrl+Alt+M)")
         self.btn_mod.setStyleSheet(_buton_stili("#94a3b8", "#334155", "#475569"))
         self.btn_mod.clicked.connect(self.toggle_tam_ekran)
         h_layout.addWidget(self.btn_mod)
 
-        self.btn_kapat = QPushButton("✕")
-        self.btn_kapat.setToolTip("Not pedini gizle (Ctrl+Alt+N ile tekrar açılır)")
+        self.btn_kapat = QPushButton()
+        self.btn_kapat.setIcon(svg_icon("x", "#ef4444", 16))
+        self.btn_kapat.setIconSize(QSize(16, 16))
+        self.btn_kapat.setToolTip("Yüzer simgeye küçült (tıklayınca orijinal konumunda açılır; tamamen gizle: Ctrl+Alt+N)")
         self.btn_kapat.setStyleSheet(_buton_stili("#ef4444", "#7f1d1d", "#991b1b"))
-        self.btn_kapat.clicked.connect(self.yazma_modunu_kapat)
+        self.btn_kapat.clicked.connect(self.yuzer_simgeye_katla)
         h_layout.addWidget(self.btn_kapat)
 
         root_layout.addWidget(self.header)
@@ -371,12 +568,47 @@ class ArkaPlanNotDonusturucu:
         )
         f_layout.addWidget(self.lbl_durum, 1)
 
+        self.lbl_opaklik_ikon = QLabel()
+        self.lbl_opaklik_ikon.setToolTip("Yazım alanı opaklığı")
+        self.lbl_opaklik_ikon.setStyleSheet("border: none; background: transparent;")
+        op_pm = svg_pixmap("contrast-2", "#94a3b8", 14)
+        if op_pm is not None:
+            self.lbl_opaklik_ikon.setPixmap(op_pm)
+        f_layout.addWidget(self.lbl_opaklik_ikon)
+
+        self.lbl_opaklik = QLabel("85%")
+        self.lbl_opaklik.setToolTip("Yazım alanı opaklığı")
+        self.lbl_opaklik.setStyleSheet(
+            "color: #94a3b8; font-family: 'Segoe UI'; font-size: 8.5pt; font-weight: bold; border: none;"
+        )
+        f_layout.addWidget(self.lbl_opaklik)
+
+        self.slider_opaklik = QSlider(Qt.Orientation.Horizontal, self.footer)
+        self.slider_opaklik.setRange(15, 100)
+        self.slider_opaklik.setFixedWidth(78)
+        self.slider_opaklik.setToolTip("Yazım alanı opaklığını ayarla (15% - 100%)")
+        self.slider_opaklik.setStyleSheet(
+            "QSlider { background: transparent; border: none; }"
+            "QSlider::groove:horizontal { height: 4px; background: #1e293b; border-radius: 2px; }"
+            "QSlider::sub-page:horizontal { background: #38bdf8; border-radius: 2px; }"
+            "QSlider::handle:horizontal { background: #e2e8f0; border: 1px solid #38bdf8; "
+            "width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; }"
+        )
+        self.slider_opaklik.valueChanged.connect(self._opaklik_degisti)
+        self.slider_opaklik.sliderReleased.connect(self._opaklik_kaydet)
+        f_layout.addWidget(self.slider_opaklik)
+
         self.btn_sure = QPushButton()
+        self.btn_sure.setIcon(svg_icon("clock", "#38bdf8", 14))
+        self.btn_sure.setIconSize(QSize(14, 14))
+        self.btn_sure.setToolTip("Yazmayı bıraktıktan sonra otomatik aktarım bekleme süresini değiştir")
         self.btn_sure.setStyleSheet(_buton_stili("#38bdf8", "#0f2b48", "#164e63"))
         self.btn_sure.clicked.connect(self.dongu_bekleme_suresi)
         f_layout.addWidget(self.btn_sure)
 
         self.btn_cikis = QPushButton()
+        self.btn_cikis.setIconSize(QSize(14, 14))
+        self.btn_cikis.setToolTip("Aktarım hedefini değiştir (Ekran+TXT / Sadece Ekran / Sadece TXT) — Ctrl+Alt+O")
         self.btn_cikis.clicked.connect(lambda: self.cikis_hedefi_degistir())
         f_layout.addWidget(self.btn_cikis)
 
@@ -400,15 +632,188 @@ class ArkaPlanNotDonusturucu:
         if yeni_boyut[0] > 0 and yeni_boyut[1] > 0:
             self._son_boyut = yeni_boyut
 
+    def _aktif_opaklik_al(self):
+        if self.tam_ekran_mi:
+            return max(0.10, min(1.0, float(getattr(self.config, "tam_ekran_opaklik", 0.36))))
+        return max(0.15, min(1.0, float(getattr(self.config, "pad_opaklik", 0.85))))
+
+    def _opaklik_gorunumunu_guncelle(self, opaklik):
+        yuzde = int(round(opaklik * 100))
+        if hasattr(self, "lbl_opaklik"):
+            self.lbl_opaklik.setText(f"{yuzde}%")
+        bar_alpha = max(175, min(255, int(round(opaklik * 255))))
+        if hasattr(self, "header"):
+            self.header.setStyleSheet(
+                f"background-color: rgba(30, 41, 59, {bar_alpha}); border-bottom: 1px solid #334155;"
+            )
+        if hasattr(self, "footer"):
+            self.footer.setStyleSheet(
+                f"background-color: rgba(11, 17, 32, {bar_alpha}); border-top: 1px solid #1e293b;"
+            )
+
+    def _opaklik_degisti(self, yuzde):
+        alt_sinir = 10 if self.tam_ekran_mi else 15
+        yuzde = max(alt_sinir, min(100, int(yuzde)))
+        opaklik = round(yuzde / 100.0, 2)
+        if self.tam_ekran_mi:
+            self.config.tam_ekran_opaklik = opaklik
+        else:
+            self.config.pad_opaklik = opaklik
+        if hasattr(self, "canvas") and isinstance(self.canvas, InkCanvasWidget):
+            self.canvas.pad_opaklik = float(getattr(self.config, "pad_opaklik", 0.85))
+            self.canvas.tam_ekran_opaklik = float(getattr(self.config, "tam_ekran_opaklik", 0.36))
+            self.canvas.update()
+        self._opaklik_gorunumunu_guncelle(opaklik)
+        if hasattr(self, "slider_opaklik") and not self.slider_opaklik.isSliderDown():
+            self.config.kaydet()
+
+    def _opaklik_kaydet(self):
+        self.config.kaydet()
+
     def _canvas_ayarlarini_senkronla(self):
         if getattr(self, "titreme_filtresi", None) is not None:
             self.titreme_filtresi.aktif = bool(getattr(self.config, "titreme_filtresi_aktif", True))
+        pad_opaklik = max(0.15, min(1.0, float(getattr(self.config, "pad_opaklik", 0.85))))
+        tam_opaklik = max(0.10, min(1.0, float(getattr(self.config, "tam_ekran_opaklik", 0.36))))
         if hasattr(self, "canvas") and isinstance(self.canvas, InkCanvasWidget):
             self.canvas.tam_ekran_mi = self.tam_ekran_mi
+            self.canvas.pad_opaklik = pad_opaklik
+            self.canvas.tam_ekran_opaklik = tam_opaklik
             self.canvas.basinc_duyarliligi_aktif = bool(getattr(self.config, "basinc_duyarliligi_aktif", True))
             self.canvas.min_basinc_esigi = float(getattr(self.config, "min_basinc_esigi", 0.05))
             self.canvas.palm_rejection_aktif = bool(getattr(self.config, "palm_rejection_aktif", True))
             self.canvas.update()
+        aktif_opaklik = tam_opaklik if self.tam_ekran_mi else pad_opaklik
+        if hasattr(self, "slider_opaklik"):
+            min_yuzde = 10 if self.tam_ekran_mi else 15
+            self.slider_opaklik.blockSignals(True)
+            self.slider_opaklik.setRange(min_yuzde, 100)
+            self.slider_opaklik.setValue(int(round(aktif_opaklik * 100)))
+            self.slider_opaklik.setToolTip(
+                f"Yazım alanı opaklığını ayarla ({min_yuzde}% - 100%)"
+            )
+            self.slider_opaklik.blockSignals(False)
+        self._opaklik_gorunumunu_guncelle(aktif_opaklik)
+        kilitli = bool(getattr(self.config, "pad_kilitli", False))
+        if hasattr(self, "size_grip"):
+            self.size_grip.setVisible(not kilitli and not self.tam_ekran_mi)
+        if not bool(getattr(self.config, "hayalet_tuval_aktif", True)):
+            self._tiklama_gecirgen_guncelle(False)
+
+    def _tiklama_gecirgen_guncelle(self, aktif, force=False):
+        controller = getattr(self, "window_styles", None)
+        if controller is not None and hasattr(controller, "tiklama_gecirgen_ayarla"):
+            controller.tiklama_gecirgen_ayarla(aktif, force=force)
+
+    def _imlec_arayuz_cubugunda_mi(self, global_pos=None):
+        pos = global_pos if global_pos is not None else QCursor.pos()
+        for widget_name in ("header", "footer"):
+            w = getattr(self, widget_name, None)
+            if w is not None and hasattr(w, "isVisible") and w.isVisible():
+                local = w.mapFromGlobal(pos)
+                if w.rect().contains(local):
+                    return True
+        return False
+
+    def _raw_input_olayi(self, kaynak):
+        if not getattr(self, "yazma_modu_aktif", False):
+            self._tiklama_gecirgen_guncelle(False)
+            return
+        if not bool(getattr(self.config, "hayalet_tuval_aktif", True)):
+            self._tiklama_gecirgen_guncelle(False)
+            return
+        now = time.monotonic()
+        if kaynak == "pen":
+            self._son_kalem_raw_zamani = now
+            self._tiklama_gecirgen_guncelle(False)
+            return
+        if kaynak == "mouse":
+            if (now - getattr(self, "_son_kalem_raw_zamani", 0.0)) < 0.25:
+                return
+            cubukta = self._imlec_arayuz_cubugunda_mi()
+            self._tiklama_gecirgen_guncelle(not cubukta)
+
+    def toggle_hayalet_tuval(self):
+        yeni = not bool(getattr(self.config, "hayalet_tuval_aktif", True))
+        self.config.hayalet_tuval_aktif = yeni
+        self.config.kaydet()
+        if not yeni:
+            self._tiklama_gecirgen_guncelle(False, force=True)
+        self.butonlari_ciz()
+        mesaj = (
+            "🖱️ Hayalet Tuval: Açık (Mouse arkaya geçer, kalem yazar)"
+            if yeni
+            else "🖱️ Hayalet Tuval: Kapalı (Mouse ile de çizilebilir)"
+        )
+        self.alt_cubuk_gecici_mesaj(mesaj, sure=2.8)
+
+    def toggle_pad_kilidi(self):
+        yeni = not bool(getattr(self.config, "pad_kilitli", False))
+        self.config.pad_kilitli = yeni
+        self.config.kaydet()
+        self._canvas_ayarlarini_senkronla()
+        self.butonlari_ciz()
+        mesaj = "📌 Panel konumu kilitlendi." if yeni else "📌 Panel kilidi açıldı (sürüklenebilir)."
+        self.alt_cubuk_gecici_mesaj(mesaj, sure=2.2)
+
+    def _kullanilabilir_ekran_alani(self):
+        screen = self.qt_app.primaryScreen() if getattr(self, "qt_app", None) is not None else None
+        if screen is not None:
+            geo = screen.availableGeometry()
+            return geo.x(), geo.y(), geo.width(), geo.height()
+        return 0, 0, getattr(self, "ekran_genislik", 1920), getattr(self, "ekran_yukseklik", 1080)
+
+    def _bubble_konumunu_kaydet(self):
+        bubble = getattr(self, "floating_bubble", None)
+        if bubble is None:
+            return
+        self.config.bubble_x = int(bubble.x())
+        self.config.bubble_y = int(bubble.y())
+        self.config.kaydet()
+
+    def yuzer_simgeye_katla(self):
+        """Ana paneli gizleyip ekranda yüzen simgeye küçültür; orijinal konum korunur."""
+        if not self.tam_ekran_mi and getattr(self, "window", None) is not None and self.window.isVisible():
+            self._pencere_geometrisini_kaydet()
+        self.katli_mi = True
+        self.yazma_modu_aktif = False
+        self._tiklama_gecirgen_guncelle(False)
+        if getattr(self, "window", None) is not None:
+            self.window.hide()
+        bubble = getattr(self, "floating_bubble", None)
+        if bubble is not None:
+            ex, ey, ew, eh = self._kullanilabilir_ekran_alani()
+            bx = getattr(self.config, "bubble_x", None)
+            by = getattr(self.config, "bubble_y", None)
+            if bx is None or by is None:
+                bx = min(ex + ew - bubble.width() - 20, max(ex + 12, self.pad_x + self.pad_genislik - bubble.width()))
+                by = min(ey + eh - bubble.height() - 20, max(ey + 12, self.pad_y + self.pad_yukseklik - bubble.height()))
+            else:
+                bx = max(ex, min(int(bx), ex + ew - bubble.width()))
+                by = max(ey, min(int(by), ey + eh - bubble.height()))
+            bubble.move(bx, by)
+            bubble.show()
+            bubble.raise_()
+        logger.info(">> [Yüzer Simge] Panel yüzer simgeye katlandı.")
+
+    def yuzer_simgeyi_ac(self):
+        """Yüzer simgeden ana paneli tam olarak orijinal konumunda ve boyutunda geri açar."""
+        self.katli_mi = False
+        bubble = getattr(self, "floating_bubble", None)
+        if bubble is not None:
+            bubble.hide()
+        self.yazma_modu_aktif = True
+        self.pencere_boyutunu_guncelle()
+        if getattr(self, "window", None) is not None:
+            self.window.show()
+            self.window.raise_()
+            if self.tam_ekran_mi:
+                self.window.activateWindow()
+                self.window.setFocus()
+            else:
+                self.noactivate_ayarla()
+        self.butonlari_ciz()
+        logger.info(">> [Yüzer Simge] Panel orijinal konumunda geri açıldı.")
 
     def _pencere_geometrisini_kaydet(self):
         if self.tam_ekran_mi or getattr(self, "_closing", False) or getattr(self, "window", None) is None:
@@ -545,21 +950,61 @@ class ArkaPlanNotDonusturucu:
 
     def ayarlari_ac(self):
         """Ayarlar ve API Anahtarı penceresini açar."""
+        self._tiklama_gecirgen_guncelle(False)
         dlg = AyarlarDialog(self.config, app_controller=self, parent=getattr(self, "window", None))
         dlg.exec()
 
     def ayarlari_uygula(self):
         """Ayarlar penceresinden kaydedilen yeni değerleri anında uygular."""
+        set_global_language(getattr(self.config, "ui_dili", "auto"), app_dir=self.config.app_dir)
+        win_ink = getattr(getattr(self, "engine", None), "windows_ink", None)
+        if win_ink is not None and hasattr(win_ink, "set_language"):
+            win_ink.set_language(getattr(self.config, "tanima_dili", "auto"))
         self.bekleme_suresi = float(self.config.bekleme_suresi)
         self.cikis_hedefi = self.config.cikis_hedefi
         if os.path.abspath(self.storage.app_dir) != os.path.abspath(self.config.notes_dir):
             self.storage = NotebookManager(self.config.notes_dir)
+        self.dil_metinlerini_yenile()
         self._canvas_ayarlarini_senkronla()
         self._global_kisayollari_kur()
         if self.config.gemini_api_key and self.config.ai_modu_aktif and not self.config.ai_onay_verildi:
             self._ai_onay_iste()
         self.butonlari_ciz()
-        self.alt_cubuk_gecici_mesaj("✅ Ayarlar kaydedildi ve uygulandı.", sure=2.2)
+        self.alt_cubuk_gecici_mesaj(t("toast.settings_saved"), sure=2.2)
+
+    def dil_metinlerini_yenile(self):
+        """Aktif arayüz diline göre tüm buton metinlerini ve tooltip'lerini canlı günceller."""
+        if hasattr(self, "btn_defter"):
+            self.btn_defter.setToolTip(t("tip.notebook"))
+        if hasattr(self, "btn_tab"):
+            self.btn_tab.setText(t("btn.tab"))
+            self.btn_tab.setToolTip(t("tip.tab"))
+        if hasattr(self, "btn_ai"):
+            self.btn_ai.setToolTip(t("tip.ai"))
+        if hasattr(self, "btn_gonder"):
+            self.btn_gonder.setText(t("btn.send"))
+            self.btn_gonder.setToolTip(t("tip.send"))
+        if hasattr(self, "btn_geri_al"):
+            self.btn_geri_al.setToolTip(t("tip.undo"))
+        if hasattr(self, "btn_temizle"):
+            self.btn_temizle.setText(t("btn.clear"))
+            self.btn_temizle.setToolTip(t("tip.clear"))
+        if hasattr(self, "btn_ayarlar"):
+            self.btn_ayarlar.setToolTip(t("tip.settings"))
+        if hasattr(self, "btn_mod"):
+            self.btn_mod.setToolTip(t("tip.mode"))
+        if hasattr(self, "btn_kapat"):
+            self.btn_kapat.setToolTip(t("tip.close"))
+        if hasattr(self, "lbl_opaklik_ikon"):
+            self.lbl_opaklik_ikon.setToolTip(t("tip.opacity"))
+        if hasattr(self, "lbl_opaklik"):
+            self.lbl_opaklik.setToolTip(t("tip.opacity"))
+        if hasattr(self, "btn_sure"):
+            self.btn_sure.setToolTip(t("tip.delay"))
+        if hasattr(self, "btn_cikis"):
+            self.btn_cikis.setToolTip(t("tip.output"))
+        if getattr(self, "floating_bubble", None) is not None:
+            self.floating_bubble.setToolTip(t("tip.bubble"))
 
     def noactivate_ayarla(self):
         controller = getattr(self, "window_styles", None)
@@ -603,6 +1048,10 @@ class ArkaPlanNotDonusturucu:
             self.window.setGeometry(self.pad_x, self.pad_y, self.pad_genislik, self.pad_yukseklik)
             self.noactivate_ayarla()
         self._canvas_ayarlarini_senkronla()
+        raw_det = getattr(self, "raw_input_detector", None)
+        if raw_det is not None and getattr(self, "window", None) is not None and hasattr(self.window, "winId"):
+            raw_det.register(int(self.window.winId()))
+        self._tiklama_gecirgen_guncelle(False, force=True)
         if was_visible or self.yazma_modu_aktif:
             self.window.show()
             if self.tam_ekran_mi:
@@ -686,6 +1135,10 @@ class ArkaPlanNotDonusturucu:
             self.yazma_modunu_ac()
 
     def yazma_modunu_ac(self):
+        self.katli_mi = False
+        bubble = getattr(self, "floating_bubble", None)
+        if bubble is not None:
+            bubble.hide()
         self.yazma_modu_aktif = True
         self.cizim_yapildi = False
         self.pencere_boyutunu_guncelle()
@@ -701,7 +1154,12 @@ class ArkaPlanNotDonusturucu:
         logger.info(f">> [{'TAM EKRAN' if self.tam_ekran_mi else 'MİNİ PAD'} AÇIK] Defter: {self.storage.aktif_defter_adi}")
 
     def yazma_modunu_kapat(self):
+        self.katli_mi = False
         self.yazma_modu_aktif = False
+        self._tiklama_gecirgen_guncelle(False)
+        bubble = getattr(self, "floating_bubble", None)
+        if bubble is not None:
+            bubble.hide()
         self.window.hide()
         self.ekrani_temizle(yedekle=False)
         logger.info("<< [NOT PEDİ GİZLENDİ]")
@@ -713,19 +1171,25 @@ class ArkaPlanNotDonusturucu:
 
     def _defter_menusu_goster(self):
         menu = QMenu(self.window)
-        menu.setStyleSheet(
-            "QMenu { background-color: #0f172a; color: #e2e8f0; border: 1px solid #0284c7; }"
-            "QMenu::item:selected { background-color: #0284c7; color: #ffffff; }"
-        )
-        ikonlar = {"Genel": "📝", "Ders Notları": "📘", "Yapılacaklar": "✅", "Fikirler": "💡"}
+        menu.setStyleSheet(_MENU_STILI)
         for idx, (ad, _) in enumerate(self.storage.defterler):
-            isaret = " ✓" if idx == self.storage.aktif_defter_index else ""
-            act = menu.addAction(f"{ikonlar.get(ad, '📓')} {ad}{isaret}")
+            aktif_mi = idx == self.storage.aktif_defter_index
+            isaret = " ✓" if aktif_mi else ""
+            act = menu.addAction(
+                svg_icon("notebook", "#38bdf8" if aktif_mi else "#94a3b8", 15),
+                f"{ad}{isaret}",
+            )
             act.triggered.connect(lambda checked=False, i=idx: self.defter_sec(i))
         menu.addSeparator()
-        menu.addAction("➕ Yeni Defter Oluştur...").triggered.connect(self.yeni_defter_diyalogu_ac)
-        menu.addAction("📂 Bu Defteri Aç (.txt)").triggered.connect(self.storage.notlar_dosyasini_ac)
-        menu.addAction("📁 Defterler Klasörünü Aç").triggered.connect(self.storage.defterler_klasorunu_ac)
+        menu.addAction(svg_icon("plus", "#34d399", 15), t("menu.new_notebook")).triggered.connect(
+            self.yeni_defter_diyalogu_ac
+        )
+        menu.addAction(svg_icon("file-text", "#fbbf24", 15), t("menu.open_txt")).triggered.connect(
+            self.storage.notlar_dosyasini_ac
+        )
+        menu.addAction(svg_icon("folder-open", "#fbbf24", 15), t("menu.open_folder")).triggered.connect(
+            self.storage.defterler_klasorunu_ac
+        )
         menu.exec(self.btn_defter.mapToGlobal(self.btn_defter.rect().bottomLeft()))
 
     def yeni_defter_diyalogu_ac(self):
@@ -850,6 +1314,18 @@ class ArkaPlanNotDonusturucu:
                 listener.stop()
             except Exception:
                 pass
+        raw_det = getattr(self, "raw_input_detector", None)
+        if raw_det is not None:
+            try:
+                raw_det.unregister()
+            except Exception:
+                pass
+        bubble = getattr(self, "floating_bubble", None)
+        if bubble is not None:
+            try:
+                bubble.close()
+            except Exception:
+                pass
         win = getattr(self, "window", None)
         if win is not None:
             try:
@@ -891,46 +1367,75 @@ class ArkaPlanNotDonusturucu:
         if not hasattr(self, "btn_defter"):
             return
         ad = self.storage.aktif_defter_adi
-        ikonlar = {"Genel": "📝", "Ders Notları": "📘", "Yapılacaklar": "✅", "Fikirler": "💡"}
-        self.btn_defter.setText(f"{ikonlar.get(ad, '📁')} {ad} ▾")
+        self.btn_defter.setText(f"{ad} ▾")
 
         if self.config.ai_modu_aktif:
-            self.btn_ai.setText("⚡ AI: Açık")
+            self.btn_ai.setText(t("btn.ai_on"))
+            self.btn_ai.setIcon(svg_icon("sparkles", "#34d399", 15))
             self.btn_ai.setStyleSheet(_buton_stili("#34d399", "#065f46", "#047857"))
         else:
-            self.btn_ai.setText("💻 AI: Kapalı")
+            self.btn_ai.setText(t("btn.ai_off"))
+            self.btn_ai.setIcon(svg_icon("cpu", "#9ca3af", 15))
             self.btn_ai.setStyleSheet(_buton_stili("#9ca3af", "#374151", "#4b5563"))
 
-        sure_txt = "⏱️ Manuel" if self.bekleme_suresi <= 0.05 else f"⏱️ {self.bekleme_suresi:.1f} sn"
+        if hasattr(self, "btn_hayalet"):
+            if getattr(self.config, "hayalet_tuval_aktif", True):
+                self.btn_hayalet.setIcon(svg_icon("pointer", "#38bdf8", 16))
+                self.btn_hayalet.setStyleSheet(_buton_stili("#38bdf8", "#0f2b48", "#164e63"))
+                self.btn_hayalet.setToolTip(t("tip.ghost_on"))
+            else:
+                self.btn_hayalet.setIcon(svg_icon("pointer-off", "#94a3b8", 16))
+                self.btn_hayalet.setStyleSheet(_buton_stili("#94a3b8", "#334155", "#475569"))
+                self.btn_hayalet.setToolTip(t("tip.ghost_off"))
+
+        if hasattr(self, "btn_kilitle"):
+            if getattr(self.config, "pad_kilitli", False):
+                self.btn_kilitle.setIcon(svg_icon("pinned", "#fbbf24", 16))
+                self.btn_kilitle.setStyleSheet(_buton_stili("#fbbf24", "#78350f", "#92400e"))
+                self.btn_kilitle.setToolTip(t("tip.lock_on"))
+            else:
+                self.btn_kilitle.setIcon(svg_icon("pin", "#94a3b8", 16))
+                self.btn_kilitle.setStyleSheet(_buton_stili("#94a3b8", "#334155", "#475569"))
+                self.btn_kilitle.setToolTip(t("tip.lock_off"))
+
+        if hasattr(self, "btn_mod"):
+            self.btn_mod.setIcon(
+                svg_icon("minimize" if self.tam_ekran_mi else "maximize", "#94a3b8", 16)
+            )
+
+        sure_txt = t("btn.manual") if self.bekleme_suresi <= 0.05 else t("btn.seconds", sec=self.bekleme_suresi)
         self.btn_sure.setText(sure_txt)
 
         if self.cikis_hedefi == "ekran":
-            self.btn_cikis.setText("🖥️ Sadece Ekran")
+            self.btn_cikis.setText(t("btn.out_screen"))
+            self.btn_cikis.setIcon(svg_icon("device-desktop", "#34d399", 14))
             self.btn_cikis.setStyleSheet(_buton_stili("#34d399", "#065f46", "#047857"))
         elif self.cikis_hedefi == "txt":
-            self.btn_cikis.setText("📝 Sadece TXT")
+            self.btn_cikis.setText(t("btn.out_txt"))
+            self.btn_cikis.setIcon(svg_icon("file-text", "#fbbf24", 14))
             self.btn_cikis.setStyleSheet(_buton_stili("#fbbf24", "#78350f", "#92400e"))
         else:
-            self.btn_cikis.setText("🎯 Çift (Ekran+TXT)")
+            self.btn_cikis.setText(t("btn.out_both"))
+            self.btn_cikis.setIcon(svg_icon("target", "#38bdf8", 14))
             self.btn_cikis.setStyleSheet(_buton_stili("#38bdf8", "#0369a1", "#0284c7"))
 
         if getattr(self, "_toast_aktif", False):
             return
 
         if self.isleniyor:
-            self.lbl_durum.setText("⏳ El yazısı tanınıyor...")
+            self.lbl_durum.setText(t("status.recognizing"))
             self.lbl_durum.setStyleSheet(
                 "color: #38bdf8; font-family: 'Segoe UI'; font-size: 9pt; font-weight: bold; border: none;"
             )
             return
 
         if self.cikis_hedefi == "ekran":
-            self.lbl_durum.setText("Son: Defter kaydı duraklatıldı (Yalnızca imlece yazılıyor)")
+            self.lbl_durum.setText(t("status.screen_only"))
             self.lbl_durum.setStyleSheet("color: #34d399; font-family: 'Segoe UI'; font-size: 9pt; border: none;")
         else:
             sonlar = self.storage.son_satirlari_oku(2)
-            onizleme = "  |  ".join(sonlar) if sonlar else "Henüz bu deftere not alınmadı."
-            self.lbl_durum.setText(f"Son: {onizleme}")
+            onizleme = "  |  ".join(sonlar) if sonlar else t("status.empty_notebook")
+            self.lbl_durum.setText(t("status.last_prefix", preview=onizleme))
             self.lbl_durum.setStyleSheet("color: #64748b; font-family: 'Segoe UI'; font-size: 9pt; border: none;")
 
     # --- Geri Alma (Birleşik ↶ / Ctrl+Z / ←) ---
@@ -987,6 +1492,8 @@ class ArkaPlanNotDonusturucu:
     # --- Tuval Olayları ---
     def _vurus_basladi(self):
         self._debounce_iptal()
+        self._son_kalem_raw_zamani = time.monotonic()
+        self._tiklama_gecirgen_guncelle(False)
         self._yakala_hedef_pencere()
         self.stroke_baslangic_zamani = time.monotonic()
 

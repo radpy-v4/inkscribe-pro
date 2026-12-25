@@ -138,6 +138,14 @@ class ConfigManager:
         self.pad_y = None
         self.pad_genislik = None
         self.pad_yukseklik = None
+        self.bubble_x = None
+        self.bubble_y = None
+        self.pad_opaklik = 0.85
+        self.tam_ekran_opaklik = 0.36
+        self.hayalet_tuval_aktif = True
+        self.pad_kilitli = False
+        self.ui_dili = "auto"      # "auto", "tr", "en", veya kullanıcı locales/<kod>.json
+        self.tanima_dili = "auto"  # "auto", "tr", "en", "de", "fr", ... veya Windows Ink motor adı
         self.thinking_desteklemeyenler = set()
         self._notes_dir = self.app_dir
         self.notes_dir_fallback_olustu = False
@@ -211,9 +219,21 @@ class ConfigManager:
                         self.ink_turkce_sezgisi_aktif = bool(cfg.get("ink_turkce_sezgisi_aktif", self.ink_turkce_sezgisi_aktif))
                         self.navigasyon_jestleri_aktif = bool(cfg.get("navigasyon_jestleri_aktif", self.navigasyon_jestleri_aktif))
                         self.karalama_silme_aktif = bool(cfg.get("karalama_silme_aktif", self.karalama_silme_aktif))
-                        for geo_attr in ("pad_x", "pad_y", "pad_genislik", "pad_yukseklik"):
+                        for geo_attr in ("pad_x", "pad_y", "pad_genislik", "pad_yukseklik", "bubble_x", "bubble_y"):
                             raw_val = cfg.get(geo_attr, getattr(self, geo_attr))
                             setattr(self, geo_attr, int(raw_val) if isinstance(raw_val, (int, float)) else None)
+                        try:
+                            self.pad_opaklik = max(0.15, min(1.0, float(cfg.get("pad_opaklik", self.pad_opaklik))))
+                        except (TypeError, ValueError):
+                            self.pad_opaklik = 0.85
+                        try:
+                            self.tam_ekran_opaklik = max(0.10, min(1.0, float(cfg.get("tam_ekran_opaklik", self.tam_ekran_opaklik))))
+                        except (TypeError, ValueError):
+                            self.tam_ekran_opaklik = 0.36
+                        self.hayalet_tuval_aktif = bool(cfg.get("hayalet_tuval_aktif", self.hayalet_tuval_aktif))
+                        self.pad_kilitli = bool(cfg.get("pad_kilitli", self.pad_kilitli))
+                        self.ui_dili = str(cfg.get("ui_dili", self.ui_dili) or "auto").strip()
+                        self.tanima_dili = str(cfg.get("tanima_dili", self.tanima_dili) or "auto").strip()
 
                         self.gemini_model = cfg.get("gemini_model", self.gemini_model) or self.model_adaylari[0]
 
@@ -303,6 +323,14 @@ class ConfigManager:
                 "pad_y": self.pad_y,
                 "pad_genislik": self.pad_genislik,
                 "pad_yukseklik": self.pad_yukseklik,
+                "bubble_x": self.bubble_x,
+                "bubble_y": self.bubble_y,
+                "pad_opaklik": round(float(self.pad_opaklik), 2),
+                "tam_ekran_opaklik": round(float(self.tam_ekran_opaklik), 2),
+                "hayalet_tuval_aktif": bool(self.hayalet_tuval_aktif),
+                "pad_kilitli": bool(self.pad_kilitli),
+                "ui_dili": self.ui_dili,
+                "tanima_dili": self.tanima_dili,
                 "onboarding_gosterildi": self.onboarding_gosterildi,
                 "thinking_desteklemeyenler": sorted(list(self.thinking_desteklemeyenler)),
                 "aciklama": "ai_modu_aktif true iken Gemini Vision modeli kullanılır. cikis_hedefi: 'cift' (ekran+txt), 'ekran' (sadece imleç), 'txt' (sadece defter)."
