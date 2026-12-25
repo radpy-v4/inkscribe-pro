@@ -11,6 +11,8 @@ jobs:
   test-and-build:
     name: Test & Build Standalone (.exe)
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout Code
