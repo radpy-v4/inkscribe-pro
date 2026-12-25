@@ -14,10 +14,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
@@ -48,18 +48,19 @@ jobs:
         run: |
           if (Test-Path "dist/TabletNotAlici.exe") {
             Write-Host "Build Successful: dist/TabletNotAlici.exe exists."
-            .\dist\TabletNotAlici.exe --self-test
-            if ($LASTEXITCODE -ne 0) {
-              Write-Error "Executable self-test failed with code $LASTEXITCODE"
+            $proc = Start-Process -FilePath "dist/TabletNotAlici.exe" -ArgumentList "--self-test" -Wait -PassThru
+            if ($proc.ExitCode -ne 0) {
+              Write-Error "Executable self-test failed with code $($proc.ExitCode)"
               exit 1
             }
+            Write-Host "Self-test passed with exit code $($proc.ExitCode)."
           } else {
             Write-Error "Build Failed: dist/TabletNotAlici.exe not found."
             exit 1
           }
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TabletNotAlici-Windows-x64
           path: dist/TabletNotAlici.exe
@@ -81,7 +82,7 @@ jobs:
 
       - name: Release (On Tag Push)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             dist/TabletNotAlici.exe
