@@ -392,6 +392,7 @@ class ArkaPlanNotDonusturucu:
         # Arayüz kurulumu
         self.raw_input_detector = RawInputPenDetector(user32_module=user32, logger=logger)
         self._son_kalem_raw_zamani = 0.0
+        self._son_mouse_raw_zamani = 0.0
         self.katli_mi = False
         self.floating_bubble = _FloatingBubble(self)
         self.window.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -690,7 +691,7 @@ class ArkaPlanNotDonusturucu:
             self.slider_opaklik.setRange(min_yuzde, 100)
             self.slider_opaklik.setValue(int(round(aktif_opaklik * 100)))
             self.slider_opaklik.setToolTip(
-                f"Yazım alanı opaklığını ayarla ({min_yuzde}% - 100%)"
+                t("tip.opacity_slider", min=min_yuzde)
             )
             self.slider_opaklik.blockSignals(False)
         self._opaklik_gorunumunu_guncelle(aktif_opaklik)
@@ -730,6 +731,9 @@ class ArkaPlanNotDonusturucu:
         if kaynak == "mouse":
             if (now - getattr(self, "_son_kalem_raw_zamani", 0.0)) < 0.25:
                 return
+            if (now - getattr(self, "_son_mouse_raw_zamani", 0.0)) < 0.008:
+                return
+            self._son_mouse_raw_zamani = now
             cubukta = self._imlec_arayuz_cubugunda_mi()
             self._tiklama_gecirgen_guncelle(not cubukta)
 
@@ -740,12 +744,7 @@ class ArkaPlanNotDonusturucu:
         if not yeni:
             self._tiklama_gecirgen_guncelle(False, force=True)
         self.butonlari_ciz()
-        mesaj = (
-            "🖱️ Hayalet Tuval: Açık (Mouse arkaya geçer, kalem yazar)"
-            if yeni
-            else "🖱️ Hayalet Tuval: Kapalı (Mouse ile de çizilebilir)"
-        )
-        self.alt_cubuk_gecici_mesaj(mesaj, sure=2.8)
+        self.alt_cubuk_gecici_mesaj(t("toast.ghost_on") if yeni else t("toast.ghost_off"), sure=2.8)
 
     def toggle_pad_kilidi(self):
         yeni = not bool(getattr(self.config, "pad_kilitli", False))
@@ -753,8 +752,7 @@ class ArkaPlanNotDonusturucu:
         self.config.kaydet()
         self._canvas_ayarlarini_senkronla()
         self.butonlari_ciz()
-        mesaj = "📌 Panel konumu kilitlendi." if yeni else "📌 Panel kilidi açıldı (sürüklenebilir)."
-        self.alt_cubuk_gecici_mesaj(mesaj, sure=2.2)
+        self.alt_cubuk_gecici_mesaj(t("toast.locked") if yeni else t("toast.unlocked"), sure=2.2)
 
     def _kullanilabilir_ekran_alani(self):
         screen = self.qt_app.primaryScreen() if getattr(self, "qt_app", None) is not None else None
@@ -773,6 +771,7 @@ class ArkaPlanNotDonusturucu:
 
     def yuzer_simgeye_katla(self):
         """Ana paneli gizleyip ekranda yüzen simgeye küçültür; orijinal konum korunur."""
+        self._debounce_iptal()
         if not self.tam_ekran_mi and getattr(self, "window", None) is not None and self.window.isVisible():
             self._pencere_geometrisini_kaydet()
         self.katli_mi = True
@@ -813,6 +812,8 @@ class ArkaPlanNotDonusturucu:
             else:
                 self.noactivate_ayarla()
         self.butonlari_ciz()
+        if getattr(self, "cizim_yapildi", False):
+            self._debounce_kur()
         logger.info(">> [Yüzer Simge] Panel orijinal konumunda geri açıldı.")
 
     def _pencere_geometrisini_kaydet(self):
@@ -1050,7 +1051,12 @@ class ArkaPlanNotDonusturucu:
         self._canvas_ayarlarini_senkronla()
         raw_det = getattr(self, "raw_input_detector", None)
         if raw_det is not None and getattr(self, "window", None) is not None and hasattr(self.window, "winId"):
-            raw_det.register(int(self.window.winId()))
+            new_hwnd = int(self.window.winId())
+            hwnd_changed = bool(raw_det._registered and raw_det._hwnd != new_hwnd)
+            if not raw_det._registered or hwnd_changed:
+                raw_det.register(new_hwnd)
+            if hwnd_changed and getattr(self, "hotkey_listener", None) is not None:
+                self._global_kisayollari_kur()
         self._tiklama_gecirgen_guncelle(False, force=True)
         if was_visible or self.yazma_modu_aktif:
             self.window.show()

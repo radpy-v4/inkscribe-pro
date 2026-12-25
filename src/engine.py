@@ -87,6 +87,14 @@ class WindowsInkRecognizer:
         logger.info("[1/3] Windows Yerel El Yazısı Tanıma Motoru (Windows Ink) başlatılıyor...")
         self.ink_container = inking.InkRecognizerContainer()
         self.secilen_motor_adi = "Varsayılan"
+        self._varsayilan_tanici = None
+        try:
+            recs = list(self.ink_container.get_recognizers())
+            if recs:
+                self._varsayilan_tanici = recs[0]
+                self.secilen_motor_adi = recs[0].name
+        except Exception:
+            pass
         self.set_language(lang)
         logger.info(f"[2/3] El yazısı motoru hazır: {self.secilen_motor_adi} (100% Çevrimdışı & Donanım Hızlandırmalı)")
 
@@ -108,9 +116,11 @@ class WindowsInkRecognizer:
             if not recognizers:
                 return self.secilen_motor_adi
             if req_lower == "auto":
-                tokens = _LANG_MATCH_TOKENS.get("tr", ())
-            else:
-                tokens = _LANG_MATCH_TOKENS.get(req_lower, (req_lower,))
+                if getattr(self, "_varsayilan_tanici", None) is not None:
+                    self.ink_container.set_default_recognizer(self._varsayilan_tanici)
+                    self.secilen_motor_adi = self._varsayilan_tanici.name
+                return self.secilen_motor_adi
+            tokens = _LANG_MATCH_TOKENS.get(req_lower, (req_lower,))
 
             chosen = None
             for r in recognizers:

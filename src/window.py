@@ -138,10 +138,9 @@ class RawInputPenDetector:
         """Extract 'pen', 'mouse', or None from a Qt nativeEvent WM_INPUT message."""
         if self.user32 is None or not self._registered:
             return None
+        if event_type not in (b"windows_generic_MSG", "windows_generic_MSG"):
+            return None
         try:
-            ev_name = bytes(event_type).decode("ascii", errors="ignore") if not isinstance(event_type, str) else event_type
-            if "windows" not in ev_name.lower():
-                return None
             addr = int(message_ptr)
             if not addr:
                 return None
@@ -222,8 +221,8 @@ class WindowStyleController:
         aktif = bool(aktif)
         if not force and aktif == self._click_through_aktif:
             return
-        self._click_through_aktif = aktif
         if not self.user32:
+            self._click_through_aktif = aktif
             return
         try:
             target = self._target_window()
@@ -236,5 +235,6 @@ class WindowStyleController:
                 new_style = style & ~WS_EX_TRANSPARENT
             if new_style != style:
                 self.user32.SetWindowLongW(target, GWL_EXSTYLE, new_style)
+            self._click_through_aktif = aktif
         except Exception:
             pass

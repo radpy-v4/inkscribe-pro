@@ -956,22 +956,26 @@ class TestInkSessionJestAkisi(unittest.TestCase):
 
         # Mouse tuvalin üzerindeyken WS_EX_TRANSPARENT açılmalı
         app._imlec_arayuz_cubugunda_mi = MagicMock(return_value=False)
+        app._son_mouse_raw_zamani = 0.0
         app._raw_input_olayi("mouse")
         self.assertTrue(bool(style_state["val"] & WS_EX_TRANSPARENT))
 
-        # Mouse başlık/alt çubuğa gelince WS_EX_TRANSPARENT kapanmalı
+        # Mouse başlık/alt çubuğa gelince (throttle penceresi sonrası) WS_EX_TRANSPARENT kapanmalı
         app._imlec_arayuz_cubugunda_mi = MagicMock(return_value=True)
+        app._son_mouse_raw_zamani = 0.0
         app._raw_input_olayi("mouse")
         self.assertFalse(bool(style_state["val"] & WS_EX_TRANSPARENT))
 
         # Mouse tekrar tuvale geçince geçirgen olmalı, kalem gelince anında kapanmalı
         app._imlec_arayuz_cubugunda_mi = MagicMock(return_value=False)
+        app._son_mouse_raw_zamani = 0.0
         app._raw_input_olayi("mouse")
         self.assertTrue(bool(style_state["val"] & WS_EX_TRANSPARENT))
         app._raw_input_olayi("pen")
         self.assertFalse(bool(style_state["val"] & WS_EX_TRANSPARENT))
 
         # Kalem sonrası 250ms koruma penceresinde gelen mouse paketi geçirgenliği açmamalı
+        app._son_mouse_raw_zamani = 0.0
         app._raw_input_olayi("mouse")
         self.assertFalse(bool(style_state["val"] & WS_EX_TRANSPARENT))
 
@@ -1045,6 +1049,34 @@ class TestInkSessionJestAkisi(unittest.TestCase):
             cfg2 = ConfigManager(app_dir=tmp)
             self.assertEqual(cfg2.ui_dili, "en")
             self.assertEqual(cfg2.tanima_dili, "de")
+
+    def test_denetim_bulgulari_regresyonlari(self):
+        """get_i18n app_dir yenileme, tiklama_gecirgen hedef yoksa önbellek koruması ve katlamada debounce iptali."""
+        from src.i18n import get_i18n
+        from src.window import WindowStyleController
+
+        with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+            m1 = get_i18n(app_dir=d1, lang="tr")
+            self.assertEqual(os.path.abspath(m1.app_dir), os.path.abspath(d1))
+            m2 = get_i18n(app_dir=d2, lang="en")
+            self.assertEqual(os.path.abspath(m2.app_dir), os.path.abspath(d2))
+            self.assertEqual(m2.active_language, "en")
+
+        # target=None iken _click_through_aktif yanlışlıkla True'ya kilitlenmemeli
+        fake_user32 = MagicMock()
+        fake_win = MagicMock()
+        fake_win.winId.return_value = 0
+        wsc = WindowStyleController(fake_win, fake_user32)
+        wsc.tiklama_gecirgen_ayarla(True)
+        self.assertFalse(wsc._click_through_aktif)
+
+        # yuzer_simgeye_katla aktif debounce zamanlayıcısını iptal etmeli
+        app = self._olustur_gercek_app()
+        app._debounce_iptal = MagicMock()
+        app.floating_bubble = None
+        app.window = None
+        app.yuzer_simgeye_katla()
+        app._debounce_iptal.assert_called_once()
 
 
 if __name__ == "__main__":

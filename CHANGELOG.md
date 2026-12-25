@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [3.1.1] - 2026-12-25
+
+### Added
+
+- **Icon Loader Unit Tests (`tests/test_icons.py`):** Added full test coverage for `src/icons.py` (dev/frozen path resolution, 2× HiDPI SVG rendering & cache, corrupt/missing SVG fallbacks, PNG fallback, and all bundled SVG icons), bringing hub test coverage to 100%.
+
+### Fixed
+
+- **i18n Singleton & Localized Controls (`src/i18n.py`, `src/ui.py`):** `get_i18n(app_dir=...)` now refreshes catalogs when `app_dir` changes while preserving the selected language; opacity slider tooltip and Ghost Canvas / Position Lock toasts now use active i18n keys.
+- **Windows Ink Auto-Language Restore (`src/engine.py`):** `WindowsInkRecognizer.set_language("auto")` now preserves and restores Windows' initial default recognizer instead of forcing Turkish.
+- **Ghost Canvas Performance & Safety (`src/window.py`, `src/ui.py`):** Added zero-allocation `windows_generic_MSG` guard in `parse_wm_input`, 8 ms mouse hit-test throttling for high-polling mice, verified `SetWindowLongW` before updating `_click_through_aktif`, and re-registered global hotkeys when `setWindowFlags` recreates the native HWND.
+- **Floating Icon Collapse (`src/ui.py`):** `yuzer_simgeye_katla` now cancels active debounce timers to prevent background typing while collapsed, resuming on restore when unfinished strokes remain.
+
+---
+
 ## [3.1.0] - 2026-12-25
 
 ### Added

@@ -3,6 +3,8 @@
 import os
 import sys
 
+from .config import logger
+
 try:
     from PySide6.QtCore import QByteArray, QRectF, Qt
     from PySide6.QtGui import QIcon, QPainter, QPixmap
@@ -94,8 +96,8 @@ def app_pixmap(size=32):
             if pm is not None:
                 _PIXMAP_CACHE[key] = pm
                 return pm
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("[Icons] app_icon.svg render hatası: %s", exc)
     png_path = os.path.join(assets, "app_icon.png")
     if QPixmap is not None and os.path.isfile(png_path):
         pm = QPixmap(png_path).scaled(

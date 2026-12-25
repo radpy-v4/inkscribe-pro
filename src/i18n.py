@@ -149,8 +149,11 @@ _GLOBAL_I18N = None
 
 def get_i18n(app_dir=None, lang=None):
     global _GLOBAL_I18N
-    if _GLOBAL_I18N is None:
-        _GLOBAL_I18N = LocalizationManager(app_dir=app_dir, lang=lang or "auto")
+    if _GLOBAL_I18N is None or (
+        app_dir is not None and os.path.abspath(app_dir) != os.path.abspath(_GLOBAL_I18N.app_dir)
+    ):
+        hedef_lang = lang if lang is not None else (_GLOBAL_I18N._requested_lang if _GLOBAL_I18N is not None else "auto")
+        _GLOBAL_I18N = LocalizationManager(app_dir=app_dir, lang=hedef_lang)
     elif lang is not None:
         _GLOBAL_I18N.set_language(lang)
     return _GLOBAL_I18N
