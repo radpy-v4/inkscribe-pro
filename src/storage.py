@@ -48,6 +48,73 @@ def _dosya_adi_temizle(ad):
     return slug if slug.endswith(".txt") else f"{slug}.txt"
 
 
+_WINDOWS_RESERVED_NAMES = frozenset({
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+})
+
+
+def eskiz_dosya_adi_temizle(ham_ad, max_uzunluk=50, varsayilan="eskiz"):
+    """Replace Windows-invalid filename chars and whitespace with '-' first, then truncate length."""
+    temiz = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", str(ham_ad or ""))
+    temiz = temiz.replace("..", "-")
+    temiz = re.sub(r"[\s-]+", "-", temiz).strip(" .-")
+    if max_uzunluk and max_uzunluk > 0:
+        temiz = temiz[:int(max_uzunluk)].rstrip(" .-")
+    if not temiz or temiz.upper() in _WINDOWS_RESERVED_NAMES:
+        return varsayilan
+    return temiz
+
+
+def en_yakin_basligi_bul(dosya_yolu, varsayilan_ad="eskiz"):
+    """Find the nearest (most recent) Markdown '#' heading in a local notebook tail."""
+    if not dosya_yolu or not os.path.exists(dosya_yolu):
+        return varsayilan_ad
+    try:
+        with open(dosya_yolu, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 64 * 1024), os.SEEK_SET)
+            lines = f.read().decode("utf-8", errors="replace").splitlines()
+        for line in reversed(lines):
+            m = re.match(r"^#{1,6}\s+(.+?)\s*#*$", line.strip())
+            if m and m.group(1).strip():
+                return m.group(1).strip()
+    except Exception:
+        pass
+    return varsayilan_ad
+
+
+def benzersiz_png_yolu_uret(hedef_dizin, kok_ad, zaman_damgasi=None):
+    """Create a collision-free PNG path in `hedef_dizin` and return (full_path, filename)."""
+    os.makedirs(hedef_dizin, exist_ok=True)
+    ts = zaman_damgasi or time.strftime("%Y%m%d_%H%M%S")
+    temiz_kok = eskiz_dosya_adi_temizle(kok_ad)
+    dosya_adi = f"{temiz_kok}-{ts}.png"
+    tam_yol = os.path.join(hedef_dizin, dosya_adi)
+    sayac = 2
+    while os.path.exists(tam_yol):
+        dosya_adi = f"{temiz_kok}-{ts}-{sayac}.png"
+        tam_yol = os.path.join(hedef_dizin, dosya_adi)
+        sayac += 1
+    return tam_yol, dosya_adi
+
+
+def goreceli_markdown_baglantisi_olustur(alt_metin, tam_dosya_yolu, referans_dizin, rel_yol_override=None):
+    """Build a portable relative Markdown image link `![alt](rel/path.png)`."""
+    safe_alt = re.sub(r"[\[\]\r\n]", " ", str(alt_metin or "eskiz")).strip() or "eskiz"
+    if rel_yol_override is not None:
+        rel_posix = str(rel_yol_override).replace("\\", "/")
+    else:
+        try:
+            rel = os.path.relpath(tam_dosya_yolu, referans_dizin)
+        except ValueError:
+            rel = os.path.basename(tam_dosya_yolu)
+        rel_posix = rel.replace("\\", "/")
+    return f"![{safe_alt}]({rel_posix})"
+
+
 class NotebookManager:
     """Manage built-in and user-created text notebooks and note-file operations."""
 
@@ -242,7 +309,7 @@ class NotebookManager:
         except Exception as e:
             logger.error(f"[Satır Ekleme Hatası]: {e}")
 
-    def metin_kaydet(self, metin):
+    def _deftere_yaz(self, icerik_uretici, log_mesaji, hata_etiketi):
         try:
             path = self.aktif_defter_dosyasi
             now = time.monotonic()
@@ -251,21 +318,48 @@ class NotebookManager:
             elapsed = (now - self.son_kayit_zamani) if self.son_kayit_zamani is not None else 9999
             file_exists = os.path.exists(path) and os.path.getsize(path) > 0
             last_char = self._dosya_sonu_karakteri(path)
+            yeni_gun = (today != self.son_kayit_tarihi) or not file_exists
             with open(path, "a", encoding="utf-8") as f:
-                if today != self.son_kayit_tarihi or not file_exists:
-                    date_str = time.strftime("%d.%m.%Y")
-                    header = f"# InkScribe Pro - {self.aktif_defter_adi}\n\n" if not file_exists else ""
-                    separator = f"{header}--- {date_str} ---\n[{clock}] " if not file_exists else f"\n\n--- {date_str} ---\n[{clock}] "
-                    is_todo = self.aktif_defter_adi == "Yapılacaklar"
-                    content = f"[ ] {metin}" if is_todo and not metin.startswith(("[ ]", "[x]", "- [ ]")) else metin
-                    f.write(separator + content)
-                else:
-                    f.write(metin_ekleme_bicimlendir(metin, self.aktif_defter_adi, elapsed, clock, dosya_sonu=last_char))
+                f.write(icerik_uretici(yeni_gun, file_exists, clock, elapsed, last_char))
             self.son_kayit_zamani = now
             self.son_kayit_tarihi = today
-            logger.info(f">> [Dosya] '{self.aktif_defter_adi}' defterine kaydedildi.")
+            logger.info(log_mesaji)
         except Exception as e:
-            logger.error(f"[Dosya Kayıt Hatası]: {e}")
+            logger.error(f"[{hata_etiketi}]: {e}")
+
+    def metin_kaydet(self, metin):
+        def _icerik(yeni_gun, file_exists, clock, elapsed, last_char):
+            if yeni_gun:
+                date_str = time.strftime("%d.%m.%Y")
+                header = f"# InkScribe Pro - {self.aktif_defter_adi}\n\n" if not file_exists else ""
+                separator = f"{header}--- {date_str} ---\n[{clock}] " if not file_exists else f"\n\n--- {date_str} ---\n[{clock}] "
+                is_todo = self.aktif_defter_adi == "Yapılacaklar"
+                content = f"[ ] {metin}" if is_todo and not metin.startswith(("[ ]", "[x]", "- [ ]")) else metin
+                return separator + content
+            return metin_ekleme_bicimlendir(metin, self.aktif_defter_adi, elapsed, clock, dosya_sonu=last_char)
+
+        self._deftere_yaz(
+            _icerik,
+            f">> [Dosya] '{self.aktif_defter_adi}' defterine kaydedildi.",
+            "Dosya Kayıt Hatası",
+        )
+
+    def eskiz_kaydet(self, md_baglantisi):
+        """Append a Markdown image link (`![...](...)`) on its own line without altering plain-text formatting."""
+        def _icerik(yeni_gun, file_exists, clock, _elapsed, last_char):
+            if yeni_gun:
+                date_str = time.strftime("%d.%m.%Y")
+                header = f"# InkScribe Pro - {self.aktif_defter_adi}\n\n" if not file_exists else ""
+                prefix = f"{header}--- {date_str} ---\n[{clock}]\n" if not file_exists else f"\n\n--- {date_str} ---\n[{clock}]\n"
+                return prefix + md_baglantisi + "\n"
+            prefix = "" if last_char in ("\n", "\r") else "\n"
+            return prefix + md_baglantisi + "\n"
+
+        self._deftere_yaz(
+            _icerik,
+            f">> [Eskiz] '{self.aktif_defter_adi}' defterine eklendi: {md_baglantisi}",
+            "Eskiz Kayıt Hatası",
+        )
 
     def notlar_dosyasini_ac(self):
         path = self.aktif_defter_dosyasi

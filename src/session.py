@@ -1,6 +1,7 @@
 """Drawing-session state, pressure-aware stroke rendering, and WinRT InkPoint builders."""
 
 from dataclasses import dataclass
+import math
 from PIL import Image, ImageDraw
 
 
@@ -92,6 +93,34 @@ def render_strokes_to_pil(strokes, size, base_width=3.0, pressure_enabled=True, 
     if ss > 1:
         return img.resize((w, h), Image.Resampling.LANCZOS)
     return img
+
+
+def render_cropped_strokes_to_pil(strokes, padding=16, base_width=3.0, pressure_enabled=True, supersample=2):
+    """Render strokes tightly cropped to their bounding box plus uniform padding."""
+    all_pts = [p for stroke in (strokes or []) for p in stroke]
+    if not all_pts:
+        return None
+    min_x = min(p.x for p in all_pts)
+    max_x = max(p.x for p in all_pts)
+    min_y = min(p.y for p in all_pts)
+    max_y = max(p.y for p in all_pts)
+    pad = max(0.0, float(padding))
+    ox = min_x - pad
+    oy = min_y - pad
+    shifted = [
+        [StrokePoint(float(p.x) - ox, float(p.y) - oy, point_pressure(p)) for p in stroke]
+        for stroke in strokes
+        if stroke
+    ]
+    w = max(1, int(math.ceil((max_x - min_x) + 2.0 * pad)))
+    h = max(1, int(math.ceil((max_y - min_y) + 2.0 * pad)))
+    return render_strokes_to_pil(
+        shifted,
+        (w, h),
+        base_width=base_width,
+        pressure_enabled=pressure_enabled,
+        supersample=supersample,
+    )
 
 
 def build_winrt_stroke_container(strokes, inking_module, foundation_module, logger=None, pressure_enabled=True):

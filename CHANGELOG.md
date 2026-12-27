@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [3.2.0] - 2026-12-27
+
+### Added
+
+- **One-Click Cropped PNG Sketch Export (`src/session.py`, `src/storage.py`, `src/ui.py`, `src/settings_dialog.py`):** Added the **Sketch** (`btn_eskiz`) toolbar button to render tightly cropped PNGs and insert portable relative Markdown links (`![...](...)`). Uses the nearest `#` heading in local notebooks or the active window title + timestamp in external apps, sanitizes invalid Windows filename characters and whitespace to `-` before length truncation, and supports a configurable **Attachments Folder** (`attachments_dir`) in Settings → General.
+- **`WM_MOUSEACTIVATE` → `MA_NOACTIVATE` Focus Protection (`src/window.py`, `src/ui.py`):** Handled `WM_MOUSEACTIVATE` in Mini Pad and Floating Bubble `nativeEvent` so pen taps and mouse clicks (even with Ghost Canvas off) never pull the caret out of the background editor.
+- **Dynamic Windows Ink Language List (`src/engine.py`, `src/settings_dialog.py`):** Populated the Handwriting Language dropdown directly from installed `InkRecognizerContainer.get_recognizers()` packs (with static fallback when none are detected) and added an inline note explaining how to install missing Windows Handwriting packs.
+- **Relative-Mouse Tablet Detection & Hold-to-Draw (`src/window.py`, `src/config.py`, `src/ui.py`, `src/settings_dialog.py`):** Used `GetRawInputDeviceInfoW(RIDI_DEVICENAME)` (cached per `hDevice`) to classify tablet/digitizer devices (`digitizer`, `Wacom`, `Huion`, `XP-Pen`, etc.) as pens even in relative mouse mode while keeping Ghost Canvas as a manual override, and added a configurable **Hold-to-Draw** shortcut (`hold_to_draw_key`, default `ctrl+shift`) with a live footer status badge.
+
+### Changed
+
+- Unified `NotebookManager` append/date-header logic into `_deftere_yaz`, scoped `hold_timer` polling to active writing mode, simplified `TrayManager.icon_gorseli_uret`, and removed legacy `src/safe_ui.py` and `panoya_ve_dosyaya_aktar` shims.
+
+---
+
 ## [3.1.1] - 2026-12-25
 
 ### Added

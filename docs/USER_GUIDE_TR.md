@@ -21,9 +21,10 @@ Bu kılavuz, InkScribe Pro'yu grafik tablet (VEIKK, Wacom, Huion, XP-Pen vb.) ve
 | **Tab** | Hedef uygulamaya anında `Tab` tuşu gönderir (form alanları veya hücreler arası geçiş). |
 | **AI: Açık / Kapalı** | Çevrimdışı **Windows Ink** ile çevrimiçi **Gemini Vision AI** hibrit modu arasında geçiş yapar. |
 | **Gönder** | Bekleme süresini beklemeden tuvaldeki el yazısını hemen dönüştürür (tuval boşsa `Enter` basar). |
+| **Eskiz (Fotoğraf İkonu)** | Tuvaldeki çizimi sıkı kırpılmış PNG olarak kaydedip taşınabilir göreceli Markdown bağlantısı (`![...](...)`) ekler. Yerel defterlerde en yakın `#` başlığını, harici uygulamalarda aktif pencere başlığı + zaman damgasını kullanır. |
 | **Geri Al (↶ / `Ctrl+Z`)** | Tuvalde aktif çizim varsa son çizgiyi siler; tuval boşsa silinen/temizlenen son çizimi (son 20 kayıt) tuvale geri yükler. |
 | **Temizle** | Tuvali temizler (geri alma yığınına yedeklenir). |
-| **Hayalet Tuval (İmleç İkonu)** | **Açıkken:** Mouse tuvalin üzerindeyken tıklama ve kaydırmalar doğrudan alttaki uygulamaya geçer; kalem tablete yaklaştığında tuval kalemi yakalayıp yazmaya geçer. Üst ve alt çubuk mouse ile her zaman tıklanabilir. **Kapalıyken:** Mouse ile de tuvale çizilebilir. |
+| **Hayalet Tuval (İmleç İkonu)** | **Açıkken:** Fiziksel mouse tıklamaları ve kaydırmaları doğrudan alttaki uygulamaya geçer; kaleminiz (relative mouse modundaki tabletler dahil) anında mürekkep yakalar. Normal mouse ile geçici çizim için **`Ctrl+Shift`** (**Hold-to-Draw**, alt çubukta yeşil rozetle gösterilir) tuşlarını basılı tutabilirsiniz. Üst ve alt çubuk her zaman tıklanabilir. **Kapalıyken:** Mouse ile de çizilebilir (manuel override). |
 | **Konum Kilidi (Raptiye İkonu)** | Mini Pad'in konumunu ve boyutunu kilitler; yanlışlıkla sürüklemeyi önler (tablet alan eşlemesi kullananlar için idealdir). |
 | **Ayarlar (Dişli İkonu)** | 4 sekmeli Ayarlar penceresini açar. |
 | **Tam Ekran / Mini Pad** | Yüzen Mini Pad ile tam ekran saydam katman arasında geçiş yapar (`Ctrl+Alt+M`). |
@@ -56,8 +57,8 @@ Bu kılavuz, InkScribe Pro'yu grafik tablet (VEIKK, Wacom, Huion, XP-Pen vb.) ve
 
 1. **Genel:**
    - **Arayüz Dili:** `Otomatik (Sistem Dili)`, `Türkçe`, `English` veya **`Yükle (.json)...`** butonuyla eklediğiniz özel dil paketleri.
-   - **El Yazısı Tanıma Dili:** `Otomatik (Çoklu Dil)` veya belirli bir dil (`Türkçe`, `English`, `Deutsch`, `Français` vb. / Windows'ta kurulu yerel Windows Ink motorları).
-   - **Notlar Klasörü, Aktarım Hedefi ve Bekleme Süresi.**
+   - **El Yazısı Tanıma Dili:** `Otomatik (Çoklu Dil)` veya bilgisayarınızda kurulu yerel Windows Ink çevrimdışı tanıyıcıları (`GetRecognizers()` ile dinamik doldurulur; eksik paketler için yönlendirici bilgi notu gösterilir).
+   - **Notlar Klasörü, Ekler Klasörü (Eskiz PNG), Aktarım Hedefi ve Bekleme Süresi.**
 2. **Görünüm:** Mini Pad ve Tam Ekran opaklıkları, Hayalet Tuval ve Konum Kilidi.
 3. **Kalem:**
    - **Min. Kalem Basınç Eşiği:** Kalemi kaldırırken veya hafif değdirirken oluşan istenmeyen nokta/virgülleri elemek için `0.07–0.10` aralığı önerilir.
@@ -65,7 +66,7 @@ Bu kılavuz, InkScribe Pro'yu grafik tablet (VEIKK, Wacom, Huion, XP-Pen vb.) ve
 4. **AI & Kısayollar:**
    - **Gemini API Anahtarı:** Windows Kimlik Bilgisi Deposunda (`keyring`) güvenle saklanır, `config.json` içine düz metin yazılmaz.
    - **Modelleri Çek / Test Et:** API bağlantısını doğrular ve güncel Gemini modellerini listeler.
-   - **Global Kısayollar.**
+   - **Global Kısayollar ve Basılı Tutup Çiz (Hold-to-Draw) Tuşu** (varsayılan `ctrl+shift`).
 
 ---
 

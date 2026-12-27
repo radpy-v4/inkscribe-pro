@@ -2,6 +2,7 @@
 
 import ctypes
 from ctypes import wintypes
+import re
 
 GWL_EXSTYLE = -20
 WS_EX_TRANSPARENT = 0x00000020
@@ -9,7 +10,10 @@ WS_EX_LAYERED = 0x00080000
 WS_EX_NOACTIVATE = 0x08000000
 
 WM_INPUT = 0x00FF
+WM_MOUSEACTIVATE = 0x0021
+MA_NOACTIVATE = 3
 RID_INPUT = 0x10000003
+RIDI_DEVICENAME = 0x20000007
 RIDEV_INPUTSINK = 0x00000100
 RIDEV_REMOVE = 0x00000001
 
@@ -43,11 +47,37 @@ class RAWINPUTHEADER(ctypes.Structure):
     ]
 
 
-def classify_raw_input(dw_type, h_device, mouse_flags=0):
+_TABLET_DEVICE_TOKENS = (
+    "digitizer",
+    "wacom",
+    "vid_056a",
+    "tablet",
+    "stylus",
+    "huion",
+    "xp-pen",
+    "xppen",
+    "ugtablet",
+    "gaomon",
+    "veikk",
+)
+
+
+def is_tablet_device_name(device_name):
+    """Return True if a Win32 Raw Input device path indicates a pen tablet / digitizer."""
+    if not device_name:
+        return False
+    lower = str(device_name).lower()
+    if any(tok in lower for tok in _TABLET_DEVICE_TOKENS):
+        return True
+    return bool(re.search(r"(?:^|[^a-z0-9])pen(?:[^a-z0-9]|$)", lower))
+
+
+def classify_raw_input(dw_type, h_device, mouse_flags=0, device_is_tablet=False):
     """
     Classify a Win32 Raw Input packet as 'pen', 'mouse', or None (ignored synthetic).
     - HID Digitizer / Pen packets -> 'pen'
     - Absolute-coordinate mouse packets (tablets in mouse mode) -> 'pen'
+    - Relative mouse packets from a tablet/digitizer device path -> 'pen'
     - Synthetic/injected mouse packets (hDevice == 0) -> None
     - Physical relative mouse packets -> 'mouse'
     """
@@ -58,6 +88,8 @@ def classify_raw_input(dw_type, h_device, mouse_flags=0):
             return "pen"
         if not h_device:
             return None
+        if device_is_tablet:
+            return "pen"
         return "mouse"
     return None
 
@@ -74,6 +106,7 @@ class RawInputPenDetector:
         self._registered = False
         self._hwnd = None
         self._buf = ctypes.create_string_buffer(128)
+        self._device_tablet_cache = {}
         self._configure_api()
 
     def _configure_api(self):
@@ -94,8 +127,36 @@ class RawInputPenDetector:
                 wintypes.UINT,
             ]
             self.user32.GetRawInputData.restype = wintypes.UINT
+            self.user32.GetRawInputDeviceInfoW.argtypes = [
+                wintypes.HANDLE,
+                wintypes.UINT,
+                wintypes.LPVOID,
+                ctypes.POINTER(wintypes.UINT),
+            ]
+            self.user32.GetRawInputDeviceInfoW.restype = wintypes.UINT
         except Exception:
             pass
+
+    def is_tablet_device(self, h_device):
+        """Query GetRawInputDeviceInfoW(RIDI_DEVICENAME) once per hDevice and cache tablet status."""
+        if self.user32 is None or not h_device:
+            return False
+        key = int(h_device)
+        if key in self._device_tablet_cache:
+            return self._device_tablet_cache[key]
+        is_tab = False
+        try:
+            buf = ctypes.create_unicode_buffer(512)
+            size = wintypes.UINT(512)
+            res = self.user32.GetRawInputDeviceInfoW(
+                wintypes.HANDLE(key), RIDI_DEVICENAME, buf, ctypes.byref(size)
+            )
+            if res != 0xFFFFFFFF and buf.value:
+                is_tab = is_tablet_device_name(buf.value)
+        except Exception:
+            is_tab = False
+        self._device_tablet_cache[key] = is_tab
+        return is_tab
 
     def register(self, hwnd):
         if self.user32 is None or not hwnd:
@@ -161,9 +222,18 @@ class RawInputPenDetector:
                 return None
             header = RAWINPUTHEADER.from_buffer(self._buf)
             mouse_flags = 0
-            if header.dwType == RIM_TYPEMOUSE and written >= hdr_size + 2:
-                mouse_flags = wintypes.USHORT.from_buffer(self._buf, hdr_size).value
-            return classify_raw_input(header.dwType, header.hDevice, mouse_flags)
+            device_is_tablet = False
+            if header.dwType == RIM_TYPEMOUSE:
+                if written >= hdr_size + 2:
+                    mouse_flags = wintypes.USHORT.from_buffer(self._buf, hdr_size).value
+                if not (int(mouse_flags) & MOUSE_MOVE_ABSOLUTE) and header.hDevice:
+                    device_is_tablet = self.is_tablet_device(header.hDevice)
+            return classify_raw_input(
+                header.dwType,
+                header.hDevice,
+                mouse_flags,
+                device_is_tablet=device_is_tablet,
+            )
         except Exception:
             return None
 
@@ -238,3 +308,44 @@ class WindowStyleController:
             self._click_through_aktif = aktif
         except Exception:
             pass
+
+
+def handle_wm_mouseactivate(event_type, message_ptr, noactivate=True):
+    """Return (True, MA_NOACTIVATE) for Win32 WM_MOUSEACTIVATE when focus protection is active."""
+    if not noactivate:
+        return None
+    if event_type not in (b"windows_generic_MSG", "windows_generic_MSG"):
+        return None
+    try:
+        addr = int(message_ptr)
+        if not addr:
+            return None
+        msg = wintypes.MSG.from_address(addr)
+        if msg.message == WM_MOUSEACTIVATE:
+            return True, MA_NOACTIVATE
+    except Exception:
+        return None
+    return None
+
+
+_HOLD_VK_MAP = {
+    "ctrl": 0x11,
+    "control": 0x11,
+    "shift": 0x10,
+    "alt": 0x12,
+    "space": 0x20,
+}
+
+
+def hold_to_draw_aktif_mi(key_spec, user32_module):
+    """Return True if all modifier/keys in `key_spec` (e.g. 'ctrl+shift') are currently held down."""
+    if not key_spec or user32_module is None or not hasattr(user32_module, "GetAsyncKeyState"):
+        return False
+    tokens = [tok.strip().lower().strip("<>") for tok in str(key_spec).split("+") if tok.strip()]
+    vks = [_HOLD_VK_MAP[tok] for tok in tokens if tok in _HOLD_VK_MAP]
+    if not vks or len(vks) != len(tokens):
+        return False
+    try:
+        return all(bool(int(user32_module.GetAsyncKeyState(vk)) & 0x8000) for vk in vks)
+    except Exception:
+        return False

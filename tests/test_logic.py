@@ -773,25 +773,25 @@ class TestInkSessionJestAkisi(unittest.TestCase):
         self.assertEqual(app.cikis_hedefi, "ekran")
 
     def test_cikis_hedefi_sadece_ekran_modunda_deftere_yazmaz(self):
-        """'ekran' modunda panoya_ve_dosyaya_aktar deftere (storage) yazmamalı, panoyu ezmeden ekrana yazmalı."""
+        """'ekran' modunda hedefe_ve_dosyaya_aktar deftere (storage) yazmamalı, panoyu ezmeden ekrana yazmalı."""
         app = self._olustur_gercek_app()
         app.cikis_hedefi = "ekran"
         app._debounce_kur = MagicMock()
 
         with patch("threading.Thread") as mock_thread:
-            app.panoya_ve_dosyaya_aktar("Merhaba Dunya")
+            app.hedefe_ve_dosyaya_aktar("Merhaba Dunya")
             app.storage.metin_kaydet.assert_not_called()
             app.root.clipboard_append.assert_not_called()
             self.assertTrue(mock_thread.called)
 
     def test_cikis_hedefi_sadece_txt_modunda_ekrana_yapistirmaz(self):
-        """'txt' modunda panoya_ve_dosyaya_aktar deftere (storage) yazmalı, panoya veya ekrana dokunmamalı."""
+        """'txt' modunda hedefe_ve_dosyaya_aktar deftere (storage) yazmalı, panoya veya ekrana dokunmamalı."""
         app = self._olustur_gercek_app()
         app.cikis_hedefi = "txt"
         app._debounce_kur = MagicMock()
 
         with patch("threading.Thread") as mock_thread:
-            app.panoya_ve_dosyaya_aktar("Gizli Not")
+            app.hedefe_ve_dosyaya_aktar("Gizli Not")
             app.storage.metin_kaydet.assert_called_once_with("Gizli Not")
             # Pano veya ekrana yapıştırma thread'i başlatılmamalı
             app.root.clipboard_append.assert_not_called()
@@ -804,7 +804,7 @@ class TestInkSessionJestAkisi(unittest.TestCase):
         app._debounce_kur = MagicMock()
 
         with patch("threading.Thread") as mock_thread:
-            app.panoya_ve_dosyaya_aktar("Cift Mod Metni")
+            app.hedefe_ve_dosyaya_aktar("Cift Mod Metni")
             app.storage.metin_kaydet.assert_called_once_with("Cift Mod Metni")
             app.root.clipboard_append.assert_not_called()
             self.assertTrue(mock_thread.called)

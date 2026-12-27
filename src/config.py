@@ -131,6 +131,7 @@ class ConfigManager:
         self.hotkey_toggle = "<ctrl>+<alt>+n"
         self.hotkey_fullscreen = "<ctrl>+<alt>+m"
         self.hotkey_output_mode = "<ctrl>+<alt>+o"
+        self.hold_to_draw_key = "ctrl+shift"
         self.onboarding_gosterildi = False
         self.cikis_hedefi = "cift"  # "cift", "ekran", "txt"
         self.bekleme_suresi = 2.5  # saniye cinsinden yazma sonrası otomatik aktarım gecikmesi (rahat yazım için)
@@ -148,6 +149,7 @@ class ConfigManager:
         self.tanima_dili = "auto"  # "auto", "tr", "en", "de", "fr", ... veya Windows Ink motor adı
         self.thinking_desteklemeyenler = set()
         self._notes_dir = self.app_dir
+        self.attachments_dir = ""
         self.notes_dir_fallback_olustu = False
         self._cached_notes_dir = self.app_dir
 
@@ -199,10 +201,12 @@ class ConfigManager:
                         self.gemini_toplam_butce = float(cfg.get("gemini_toplam_butce", self.gemini_toplam_butce))
                         self._notes_dir = cfg.get("notes_dir", self.app_dir)
                         self._cached_notes_dir = self._dogrula_ve_coz_notes_dir(self._notes_dir)
+                        self.attachments_dir = str(cfg.get("attachments_dir", self.attachments_dir) or "").strip()
 
                         self.hotkey_toggle = cfg.get("hotkey_toggle", self.hotkey_toggle)
                         self.hotkey_fullscreen = cfg.get("hotkey_fullscreen", self.hotkey_fullscreen)
                         self.hotkey_output_mode = cfg.get("hotkey_output_mode", self.hotkey_output_mode)
+                        self.hold_to_draw_key = str(cfg.get("hold_to_draw_key", self.hold_to_draw_key) or "").strip()
                         self.onboarding_gosterildi = bool(cfg.get("onboarding_gosterildi", False))
                         hedef = cfg.get("cikis_hedefi", self.cikis_hedefi)
                         self.cikis_hedefi = hedef if hedef in ("cift", "ekran", "txt") else "cift"
@@ -304,11 +308,13 @@ class ConfigManager:
                 "gemini_timeout": self.gemini_timeout,
                 "gemini_toplam_butce": self.gemini_toplam_butce,
                 "notes_dir": self._notes_dir,
+                "attachments_dir": self.attachments_dir,
                 "cikis_hedefi": self.cikis_hedefi,
                 "bekleme_suresi": self.bekleme_suresi,
                 "hotkey_toggle": self.hotkey_toggle,
                 "hotkey_fullscreen": self.hotkey_fullscreen,
                 "hotkey_output_mode": self.hotkey_output_mode,
+                "hold_to_draw_key": self.hold_to_draw_key,
                 "ai_modu_aktif": self.ai_modu_aktif,
                 "ai_onay_verildi": self.ai_onay_verildi,
                 "ai_consent_gosterildi": self.ai_consent_gosterildi,

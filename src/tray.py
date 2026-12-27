@@ -5,8 +5,8 @@ from .i18n import t
 from .icons import app_icon, svg_icon
 
 try:
-    from PySide6.QtCore import QObject, Qt, QPointF
-    from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+    from PySide6.QtCore import QObject
+    from PySide6.QtGui import QAction, QActionGroup, QIcon
     from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 except Exception as _e:
     QObject = object
@@ -26,28 +26,7 @@ class TrayManager:
         """Özel InkScribe Pro SVG uygulama ikonunu (64x64 QIcon) döndürür."""
         if QSystemTrayIcon is None:
             return None
-        svg_ic = app_icon(64)
-        if svg_ic is not None and not svg_ic.isNull():
-            return svg_ic
-        pixmap = QPixmap(64, 64)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setBrush(QColor("#0f172a"))
-        painter.setPen(QPen(QColor("#38bdf8"), 3))
-        painter.drawRoundedRect(4, 4, 56, 56, 12, 12)
-
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#38bdf8"))
-        painter.drawPolygon(QPolygonF([
-            QPointF(46, 14), QPointF(50, 18), QPointF(24, 48), QPointF(16, 48), QPointF(16, 40)
-        ]))
-        painter.setBrush(QColor("#f59e0b"))
-        painter.drawPolygon(QPolygonF([
-            QPointF(16, 48), QPointF(14, 52), QPointF(20, 50)
-        ]))
-        painter.end()
-        return QIcon(pixmap)
+        return app_icon(64) or QIcon()
 
     def baslat(self):
         if QSystemTrayIcon is None or not QSystemTrayIcon.isSystemTrayAvailable():

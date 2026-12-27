@@ -21,9 +21,10 @@ This guide covers everything you need to get the best handwriting-to-text experi
 | **Tab** | Send an immediate `Tab` key to the target app (move between form fields or cells). |
 | **AI: On / Off** | Switch between 100% offline **Windows Ink** and online **Gemini Vision AI** hybrid mode. |
 | **Send** | Immediately convert and send handwriting without waiting for the timer (sends `Enter` if canvas is empty). |
+| **Sketch (Photo Icon)** | Save the current drawing as a tightly cropped PNG and insert a portable relative Markdown link (`![...](...)`). Uses the nearest `#` heading in local notebooks, or the active window title + timestamp in external apps. |
 | **Undo (↶ / `Ctrl+Z`)** | Undoes the last stroke if drawing is active; if the canvas is empty, restores the last cleared/erased drawing (up to 20 snapshots). |
 | **Clear** | Clears the canvas (saved to the undo stack). |
-| **Ghost Canvas (Pointer Icon)** | **On:** Moving/clicking/scrolling with a physical mouse over the canvas passes straight through to the app underneath, while bringing your stylus near the tablet immediately captures ink. Header and footer bars remain clickable with the mouse. **Off:** Mouse can also draw on the canvas. |
+| **Ghost Canvas (Pointer Icon)** | **On:** Moving/clicking/scrolling with a physical mouse over the canvas passes straight through to the app underneath, while your stylus (including tablets in relative mouse mode) immediately captures ink. Hold **`Ctrl+Shift`** (**Hold-to-Draw**, indicated by a green badge in the footer) to temporarily draw with a regular mouse. Header and footer bars remain clickable. **Off:** Mouse can also draw on the canvas (manual override). |
 | **Position Lock (Pin Icon)** | Locks the Mini Pad's position and size to prevent accidental dragging (ideal when using tablet-area driver mapping). |
 | **Settings (Gear Icon)** | Opens the 4-tab Settings dialog. |
 | **Fullscreen / Mini Pad** | Switches between Floating Mini Pad and Transparent Fullscreen Overlay (`Ctrl+Alt+M`). |
@@ -56,8 +57,8 @@ This guide covers everything you need to get the best handwriting-to-text experi
 
 1. **General:**
    - **Interface Language:** `Auto (System Language)`, `Türkçe`, `English`, or import any custom `.json` language pack via **`Import (.json)...`**.
-   - **Handwriting Language:** `Auto (Multi-Language)` or a specific language (`Türkçe`, `English`, `Deutsch`, `Français`, etc. / any Windows Ink recognizer installed on your PC).
-   - **Notes Folder, Output Target, and Auto-Send Delay.**
+   - **Handwriting Language:** `Auto (Multi-Language)` or any Windows Ink offline recognizer installed on your PC (dynamically populated via `GetRecognizers()`, with an inline note on installing missing Windows Handwriting packs).
+   - **Notes Folder, Attachments Folder (Sketch PNG), Output Target, and Auto-Send Delay.**
 2. **Appearance:** Mini Pad & Fullscreen opacity sliders, Ghost Canvas, and Position Lock.
 3. **Pen:**
    - **Min. Pen Pressure Threshold:** Setting `0.07–0.10` filters accidental feather touches / stray commas and dots.
@@ -65,7 +66,7 @@ This guide covers everything you need to get the best handwriting-to-text experi
 4. **AI & Hotkeys:**
    - **Gemini API Key:** Stored securely in **Windows Credential Manager** (`keyring`), never written in plaintext to `config.json`.
    - **Fetch / Test Models:** Verifies your API key and populates available Gemini models live.
-   - **Global Hotkeys.**
+   - **Global Hotkeys & Hold-to-Draw Key** (default `ctrl+shift`).
 
 ---
 

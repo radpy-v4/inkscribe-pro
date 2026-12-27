@@ -21,16 +21,18 @@
 ## ✨ Öne Çıkan Özellikler
 
 - **⚡ Hibrit Çok Dilli El Yazısı Tanıma:**
-  - **Çevrimdışı (Windows Ink):** Donanım hızlandırmalı yerel tanıma (`winrt.windows.ui.input.inking`), gerçek kalem basıncı (`InkPoint`) ve Windows'ta kurulu dil paketleri arasında seçim.
+  - **Çevrimdışı (Windows Ink):** Donanım hızlandırmalı yerel tanıma (`winrt.windows.ui.input.inking`), gerçek kalem basıncı (`InkPoint`) ve sistemde kurulu Windows Ink dil paketlerinin dinamik listesi.
   - **Çevrimiçi (Google Gemini Vision AI):** Yüksek doğruluklu bulut tanıma (`gemini-2.5-flash-lite` / `gemini-2.5-flash` veya canlı çekilen modeller), çoklu dil desteği ve internet/kota sorununda kesintisiz çevrimdışı geçiş.
   - **Veri Kaybı Yok & Açık Gizlilik Onayı:** Kullanıcı onayı olmadan hiçbir çizim buluta gönderilmez; tanınamayan çizimler otomatik olarak 20 adımlı Geri Al yığınına kurtarılır.
-- **🖱️ Hayalet Tuval (Mouse Geçirgen, Kalem Yakalayan):**
-  - Win32 Raw Input (`WM_INPUT`) + `WS_EX_TRANSPARENT` ile tüm tablet markalarında (VEIKK, Wacom, Huion, XP-Pen, Surface) fiziksel mouse ile kalemi anlık ayırt eder.
-  - Panel yerindeyken mouse ile alttaki uygulamaya tıklayıp kaydırabilir, kalemi tablete yaklaştırdığınız anda doğrudan tuvale yazmaya başlayabilirsiniz.
+- **🖱️ Hayalet Tuval (Mouse Geçirgen, Kalem Yakalayan) & Hold-to-Draw:**
+  - Win32 Raw Input (`WM_INPUT`) + `GetRawInputDeviceInfo` + `WS_EX_TRANSPARENT` ile tüm tablet markalarında (VEIKK, Wacom, Huion, XP-Pen, Surface) relative mouse modundaki kalemleri bile fiziksel mouse'tan anlık ayırt eder.
+  - Panel yerindeyken mouse ile alttaki uygulamaya tıklayıp kaydırabilir, kalemi tablete yaklaştırdığınızda veya **`Ctrl + Shift`** (**Hold-to-Draw**, alt çubukta canlı durum rozeti ile) basılı tuttuğunuzda doğrudan çizim yapabilirsiniz.
+- **🖼️ Tek Tıkla Kırpılmış PNG Eskiz (`Eskiz`):**
+  - Diyagram ve çizimleri sıkı kırpılmış PNG olarak kaydedip taşınabilir göreceli Markdown bağlantısı (`![...](...)`) ekler; yerel defterlerde en yakın `#` başlığını, harici uygulamalarda aktif pencere başlığı + zaman damgasını kullanır (Ayarlar'da seçilebilir **Ekler Klasörü** desteğiyle).
 - **🎨 Profesyonel Koyu Arayüz & Yüzer İş Akışı:**
   - Keskin **Tabler SVG** ikon seti, özel vektör uygulama ikonu ve **canlı opaklık kaydırıcısı** (Mini Pad ve Tam Ekran için ayrı hatırlanır).
   - **Konum Kilidi** paneli tablet alan eşlemenizde sabit tutar; **`[X]`** butonu paneli sürüklenebilir **yüzer simgeye** küçültür ve tek tıkla tam orijinal konumunda geri açar.
-  - Windows `WS_EX_NOACTIVATE` odak koruması sayesinde arkadaki editör, tarayıcı veya sohbet kutusunun klavye odağını çalmaz.
+  - Windows `WS_EX_NOACTIVATE` + `WM_MOUSEACTIVATE` → `MA_NOACTIVATE` odak koruması sayesinde arkadaki editör, tarayıcı veya sohbet kutusunun imleç/klavye odağını çalmaz.
 - **🌍 Genişletilebilir Dil Desteği (TR / EN + Özel `.json`):**
   - Yerleşik **Türkçe** ve **İngilizce** arayüz, sistem dilini otomatik algılama ve Ayarlar'dan tek tıkla **özel `.json` dil paketi yükleme**.
 - **✒️ Gerçek Kalem Hassasiyeti (`QTabletEvent`):**

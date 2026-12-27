@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .engine import SUPPORTED_RECOGNITION_LANGUAGES
+from .engine import tanima_dili_seceneklerini_olustur
 from .i18n import get_i18n, t
 from .icons import get_assets_dir, svg_icon
 
@@ -165,6 +165,11 @@ class AyarlarDialog(QDialog):
         self.combo_recog_lang.setEditable(True)
         form_genel.addRow(t("settings.recog_lang"), self.combo_recog_lang)
 
+        self.lbl_recog_lang_note = QLabel("")
+        self.lbl_recog_lang_note.setWordWrap(True)
+        self.lbl_recog_lang_note.setStyleSheet("color: #94a3b8; font-size: 8.5pt;")
+        form_genel.addRow("", self.lbl_recog_lang_note)
+
         dir_row = QHBoxLayout()
         self.edit_notes_dir = QLineEdit()
         self.btn_pick_dir = QPushButton(t("settings.browse"))
@@ -172,6 +177,15 @@ class AyarlarDialog(QDialog):
         dir_row.addWidget(self.edit_notes_dir, 1)
         dir_row.addWidget(self.btn_pick_dir)
         form_genel.addRow(t("settings.notes_dir"), dir_row)
+
+        att_row = QHBoxLayout()
+        self.edit_attachments_dir = QLineEdit()
+        self.edit_attachments_dir.setPlaceholderText(t("settings.attachments_placeholder"))
+        self.btn_pick_attachments = QPushButton(t("settings.browse"))
+        self.btn_pick_attachments.clicked.connect(self._ekler_klasoru_sec)
+        att_row.addWidget(self.edit_attachments_dir, 1)
+        att_row.addWidget(self.btn_pick_attachments)
+        form_genel.addRow(t("settings.attachments_dir"), att_row)
 
         self.combo_hedef = QComboBox()
         self.combo_hedef.addItem(t("tray.out_both"), "cift")
@@ -284,9 +298,12 @@ class AyarlarDialog(QDialog):
         self.edit_hk_toggle = QLineEdit()
         self.edit_hk_full = QLineEdit()
         self.edit_hk_out = QLineEdit()
+        self.edit_hold_to_draw = QLineEdit()
+        self.edit_hold_to_draw.setPlaceholderText("ctrl+shift")
         form_ai.addRow(t("settings.hk_toggle"), self.edit_hk_toggle)
         form_ai.addRow(t("settings.hk_full"), self.edit_hk_full)
         form_ai.addRow(t("settings.hk_out"), self.edit_hk_out)
+        form_ai.addRow(t("settings.hold_to_draw"), self.edit_hold_to_draw)
 
         self.tabs.addTab(
             tab_ai,
@@ -379,19 +396,27 @@ class AyarlarDialog(QDialog):
         if secilen:
             self.edit_notes_dir.setText(secilen)
 
+    def _ekler_klasoru_sec(self):
+        baslangic = self.edit_attachments_dir.text() or self.edit_notes_dir.text()
+        secilen = QFileDialog.getExistingDirectory(self, t("settings.attachments_dir"), baslangic)
+        if secilen:
+            self.edit_attachments_dir.setText(secilen)
+
     def _degerleri_doldur(self):
         self._ui_dil_listesini_doldur()
 
         self.combo_recog_lang.clear()
-        for code, label, _ in SUPPORTED_RECOGNITION_LANGUAGES:
-            shown = t("settings.recog_lang_auto") if code == "auto" else f"{label} ({code})"
-            self.combo_recog_lang.addItem(shown, code)
         engine = getattr(self.app_controller, "engine", None)
         win_ink = getattr(engine, "windows_ink", None)
-        if win_ink is not None and hasattr(win_ink, "available_recognizers"):
-            for r_name in win_ink.available_recognizers():
-                if self.combo_recog_lang.findData(r_name) < 0:
-                    self.combo_recog_lang.addItem(f"Windows Ink: {r_name}", r_name)
+        installed = win_ink.available_recognizers() if (win_ink is not None and hasattr(win_ink, "available_recognizers")) else []
+        options, is_dynamic = tanima_dili_seceneklerini_olustur(installed)
+        for label, code in options:
+            shown = t("settings.recog_lang_auto") if code == "auto" else label
+            self.combo_recog_lang.addItem(shown, code)
+        if is_dynamic:
+            self.lbl_recog_lang_note.setText(t("settings.recog_lang_note_dynamic", count=len(installed)))
+        else:
+            self.lbl_recog_lang_note.setText(t("settings.recog_lang_note_empty"))
         cur_recog = str(getattr(self.config, "tanima_dili", "auto") or "auto")
         r_idx = self.combo_recog_lang.findData(cur_recog)
         if r_idx >= 0:
@@ -413,6 +438,7 @@ class AyarlarDialog(QDialog):
         self.combo_model.setCurrentText(self.config.gemini_model)
 
         self.edit_notes_dir.setText(self.config.notes_dir)
+        self.edit_attachments_dir.setText(getattr(self.config, "attachments_dir", ""))
         self.spin_bekleme.setValue(float(self.config.bekleme_suresi))
 
         idx = self.combo_hedef.findData(self.config.cikis_hedefi)
@@ -429,6 +455,7 @@ class AyarlarDialog(QDialog):
         self.edit_hk_toggle.setText(self.config.hotkey_toggle)
         self.edit_hk_full.setText(self.config.hotkey_fullscreen)
         self.edit_hk_out.setText(self.config.hotkey_output_mode)
+        self.edit_hold_to_draw.setText(getattr(self.config, "hold_to_draw_key", "ctrl+shift"))
 
         self.chk_basinc.setChecked(bool(getattr(self.config, "basinc_duyarliligi_aktif", True)))
         self.chk_titreme.setChecked(bool(getattr(self.config, "titreme_filtresi_aktif", True)))
@@ -456,6 +483,7 @@ class AyarlarDialog(QDialog):
                 self.config.model_adaylari.insert(0, model_text)
 
         self.config.notes_dir = self.edit_notes_dir.text().strip()
+        self.config.attachments_dir = self.edit_attachments_dir.text().strip()
         bekleme = float(self.spin_bekleme.value())
         self.config.bekleme_suresi = 0.0 if bekleme <= 0.05 else max(0.4, min(bekleme, 5.0))
         self.config.cikis_hedefi = self.combo_hedef.currentData() or "cift"
@@ -465,6 +493,7 @@ class AyarlarDialog(QDialog):
         self.config.hotkey_toggle = self.edit_hk_toggle.text().strip() or "<ctrl>+<alt>+n"
         self.config.hotkey_fullscreen = self.edit_hk_full.text().strip() or "<ctrl>+<alt>+m"
         self.config.hotkey_output_mode = self.edit_hk_out.text().strip() or "<ctrl>+<alt>+o"
+        self.config.hold_to_draw_key = self.edit_hold_to_draw.text().strip()
         self.config.basinc_duyarliligi_aktif = self.chk_basinc.isChecked()
         self.config.titreme_filtresi_aktif = self.chk_titreme.isChecked()
         self.config.palm_rejection_aktif = self.chk_palm.isChecked()

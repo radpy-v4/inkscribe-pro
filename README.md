@@ -21,16 +21,18 @@
 ## ✨ Highlights
 
 - **⚡ Hybrid Multi-Language Recognition:**
-  - **Offline (Windows Ink):** Local, hardware-accelerated handwriting recognition (`winrt.windows.ui.input.inking`) with real pen-pressure `InkPoint` delivery and selectable Windows Ink language packs.
+  - **Offline (Windows Ink):** Local, hardware-accelerated handwriting recognition (`winrt.windows.ui.input.inking`) with real pen-pressure `InkPoint` delivery and a dynamic list of installed Windows Ink language packs.
   - **Online (Google Gemini Vision AI):** High-accuracy cloud recognition (`gemini-2.5-flash-lite` / `gemini-2.5-flash` or any live-discovered model) with multi-language prompt support and automatic offline fallback.
   - **Zero Data Loss & Explicit Privacy Consent:** Drawings are never sent to Google Cloud without explicit confirmation; failed recognitions automatically restore strokes to the 20-step Undo stack.
-- **🖱️ Ghost Canvas (Mouse Pass-Through, Pen Capture):**
-  - Uses Win32 Raw Input (`WM_INPUT`) + `WS_EX_TRANSPARENT` to distinguish physical mouse vs. stylus across all tablet brands (VEIKK, Wacom, Huion, XP-Pen, Surface).
-  - Click, scroll, and read the app underneath with your mouse while the transparent pad stays in place — bring your stylus near the tablet and InkScribe immediately captures your ink.
+- **🖱️ Ghost Canvas (Mouse Pass-Through, Pen Capture) & Hold-to-Draw:**
+  - Uses Win32 Raw Input (`WM_INPUT`) + `GetRawInputDeviceInfo` + `WS_EX_TRANSPARENT` to distinguish physical mouse vs. stylus (including tablets in relative mouse mode) across all brands (VEIKK, Wacom, Huion, XP-Pen, Surface).
+  - Click, scroll, and read the app underneath with your mouse while the transparent pad stays in place — bring your stylus near the tablet, or hold **`Ctrl + Shift`** (**Hold-to-Draw**, with a live footer badge), to draw immediately.
+- **🖼️ One-Click Cropped PNG Sketches (`Sketch`):**
+  - Save diagrams/sketches as tightly cropped PNGs and insert portable relative Markdown links (`![...](...)`) using the nearest `#` heading in local notebooks or the active window title + timestamp in external apps (with a configurable **Attachments Folder** in Settings).
 - **🎨 Pro Dark Studio UI & Floating Workflow:**
   - Crisp **Tabler SVG** icon set, custom vector app icon, and **live canvas opacity slider** (remembered separately for Mini Pad and Fullscreen).
   - **Position Lock (`Pin`)** keeps the pad anchored for 1:1 tablet-area mapping; **`[X]`** collapses the pad into a draggable **floating icon** that restores to its exact original position and size in one click.
-  - Non-activating Win32 focus (`WS_EX_NOACTIVATE`) so your editor, browser, or chat box never loses keyboard focus.
+  - Non-activating Win32 focus (`WS_EX_NOACTIVATE` + `WM_MOUSEACTIVATE` → `MA_NOACTIVATE`) so your editor, browser, or chat box never loses caret/keyboard focus.
 - **🌍 Extensible Localization (TR / EN + Custom `.json`):**
   - Built-in **English** and **Turkish** UI with auto system-language detection, plus one-click **`.json` language pack import** directly from Settings.
 - **✒️ True Stylus Fidelity (`QTabletEvent`):**

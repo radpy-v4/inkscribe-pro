@@ -34,6 +34,34 @@ _LANG_LABELS = {code: label for code, label, _ in SUPPORTED_RECOGNITION_LANGUAGE
 _LANG_MATCH_TOKENS = {code: tokens for code, _, tokens in SUPPORTED_RECOGNITION_LANGUAGES}
 
 
+def tanima_dili_seceneklerini_olustur(installed_recognizers=None):
+    """
+    Build recognition language dropdown entries from installed Windows Ink recognizers
+    (InkRecognizerContainer.GetRecognizers()). Falls back to static list only if none found.
+    Returns ([(label, data_value), ...], is_dynamic: bool).
+    """
+    recognizers = [str(r).strip() for r in (installed_recognizers or []) if str(r).strip()]
+    seen = set()
+    unique_recs = []
+    for r in recognizers:
+        key = r.lower()
+        if key not in seen:
+            seen.add(key)
+            unique_recs.append(r)
+
+    if unique_recs:
+        options = [(None, "auto")]
+        for r in unique_recs:
+            options.append((r, r))
+        return options, True
+
+    options = [(None, "auto")]
+    for code, label, _ in SUPPORTED_RECOGNITION_LANGUAGES:
+        if code != "auto":
+            options.append((f"{label} ({code})", code))
+    return options, False
+
+
 def gemini_metin_ayristir(candidate):
     """Gemini API aday yanıtından temiz el yazısı metnini ayıklar."""
     finish_reason = candidate.get('finishReason', '')

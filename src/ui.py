@@ -54,14 +54,21 @@ from .session import (
     StrokePoint,
     UndoManager,
     build_winrt_stroke_container,
+    render_cropped_strokes_to_pil,
     render_strokes_to_pil,
     scale_strokes,
     stroke_intersects_bbox,
 )
 from .settings_dialog import AyarlarDialog
-from .storage import NotebookManager
+from .storage import (
+    NotebookManager,
+    benzersiz_png_yolu_uret,
+    en_yakin_basligi_bul,
+    eskiz_dosya_adi_temizle,
+    goreceli_markdown_baglantisi_olustur,
+)
 from .tray import TrayManager
-from .window import RawInputPenDetector, WindowStyleController
+from .window import RawInputPenDetector, WindowStyleController, handle_wm_mouseactivate, hold_to_draw_aktif_mi
 
 user32 = getattr(ctypes.windll, "user32", None) if hasattr(ctypes, "windll") else None
 Point = StrokePoint
@@ -166,6 +173,13 @@ class _InkScribeWindow(QWidget):
         super().keyPressEvent(event)
 
     def nativeEvent(self, event_type, message):
+        ma_res = handle_wm_mouseactivate(
+            event_type,
+            message,
+            noactivate=not getattr(self._controller, "tam_ekran_mi", False),
+        )
+        if ma_res is not None:
+            return ma_res
         hk_id = extract_wm_hotkey_id(event_type, message)
         if hk_id is not None:
             mgr = getattr(self._controller, "hotkey_listener", None)
@@ -232,6 +246,12 @@ class _FloatingBubble(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self._styles.noactivate_ayarla()
+
+    def nativeEvent(self, event_type, message):
+        ma_res = handle_wm_mouseactivate(event_type, message, noactivate=True)
+        if ma_res is not None:
+            return ma_res
+        return super().nativeEvent(event_type, message)
 
     def enterEvent(self, event):
         self._hovered = True
@@ -494,6 +514,14 @@ class ArkaPlanNotDonusturucu:
         self.btn_gonder.clicked.connect(self.aninda_donustur)
         h_layout.addWidget(self.btn_gonder)
 
+        self.btn_eskiz = QPushButton("Eskiz")
+        self.btn_eskiz.setIcon(svg_icon("photo", "#38bdf8", 15))
+        self.btn_eskiz.setIconSize(ic_size)
+        self.btn_eskiz.setToolTip("Çizimi kırpılmış PNG olarak kaydet ve Markdown bağlantısı (![...](...)) ekle")
+        self.btn_eskiz.setStyleSheet(_buton_stili("#38bdf8", "#0f2b48", "#164e63"))
+        self.btn_eskiz.clicked.connect(self.eskiz_olarak_kaydet)
+        h_layout.addWidget(self.btn_eskiz)
+
         self.btn_geri_al = QPushButton()
         self.btn_geri_al.setIcon(svg_icon("arrow-back-up", "#38bdf8", 16))
         self.btn_geri_al.setIconSize(QSize(16, 16))
@@ -568,6 +596,19 @@ class ArkaPlanNotDonusturucu:
             "color: #94a3b8; font-family: 'Segoe UI'; font-size: 9pt; border: none;"
         )
         f_layout.addWidget(self.lbl_durum, 1)
+
+        self.lbl_hold_to_draw = QLabel(t("status.hold_to_draw"))
+        self.lbl_hold_to_draw.setStyleSheet(
+            "background-color: #064e3b; color: #34d399; border: 1px solid #34d399; "
+            "border-radius: 4px; padding: 2px 7px; font-family: 'Segoe UI'; font-size: 8.5pt; font-weight: bold;"
+        )
+        self.lbl_hold_to_draw.setVisible(False)
+        f_layout.addWidget(self.lbl_hold_to_draw)
+
+        self._hold_to_draw_aktif = False
+        self.hold_timer = QTimer(self.window)
+        self.hold_timer.setInterval(50)
+        self.hold_timer.timeout.connect(self._hold_to_draw_durumunu_guncelle)
 
         self.lbl_opaklik_ikon = QLabel()
         self.lbl_opaklik_ikon.setToolTip("Yazım alanı opaklığı")
@@ -716,8 +757,39 @@ class ArkaPlanNotDonusturucu:
                     return True
         return False
 
+    def _hold_timer_durumu(self, aktif):
+        timer = getattr(self, "hold_timer", None)
+        if aktif:
+            if timer is not None and not timer.isActive():
+                timer.start()
+        else:
+            if timer is not None and timer.isActive():
+                timer.stop()
+            self._hold_to_draw_aktif = False
+            if hasattr(self, "lbl_hold_to_draw"):
+                self.lbl_hold_to_draw.setVisible(False)
+
+    def _hold_to_draw_durumunu_guncelle(self):
+        if not getattr(self, "yazma_modu_aktif", False):
+            aktif = False
+        else:
+            key_spec = getattr(self.config, "hold_to_draw_key", "ctrl+shift")
+            aktif = hold_to_draw_aktif_mi(key_spec, user32)
+        if aktif != getattr(self, "_hold_to_draw_aktif", False):
+            self._hold_to_draw_aktif = aktif
+            if hasattr(self, "lbl_hold_to_draw"):
+                self.lbl_hold_to_draw.setVisible(aktif)
+            if aktif:
+                self._tiklama_gecirgen_guncelle(False)
+            elif bool(getattr(self.config, "hayalet_tuval_aktif", True)) and getattr(self, "yazma_modu_aktif", False):
+                cubukta = self._imlec_arayuz_cubugunda_mi()
+                self._tiklama_gecirgen_guncelle(not cubukta)
+
     def _raw_input_olayi(self, kaynak):
         if not getattr(self, "yazma_modu_aktif", False):
+            self._tiklama_gecirgen_guncelle(False)
+            return
+        if getattr(self, "_hold_to_draw_aktif", False):
             self._tiklama_gecirgen_guncelle(False)
             return
         if not bool(getattr(self.config, "hayalet_tuval_aktif", True)):
@@ -776,6 +848,7 @@ class ArkaPlanNotDonusturucu:
             self._pencere_geometrisini_kaydet()
         self.katli_mi = True
         self.yazma_modu_aktif = False
+        self._hold_timer_durumu(False)
         self._tiklama_gecirgen_guncelle(False)
         if getattr(self, "window", None) is not None:
             self.window.hide()
@@ -802,6 +875,7 @@ class ArkaPlanNotDonusturucu:
         if bubble is not None:
             bubble.hide()
         self.yazma_modu_aktif = True
+        self._hold_timer_durumu(True)
         self.pencere_boyutunu_guncelle()
         if getattr(self, "window", None) is not None:
             self.window.show()
@@ -985,6 +1059,9 @@ class ArkaPlanNotDonusturucu:
         if hasattr(self, "btn_gonder"):
             self.btn_gonder.setText(t("btn.send"))
             self.btn_gonder.setToolTip(t("tip.send"))
+        if hasattr(self, "btn_eskiz"):
+            self.btn_eskiz.setText(t("btn.sketch"))
+            self.btn_eskiz.setToolTip(t("tip.sketch"))
         if hasattr(self, "btn_geri_al"):
             self.btn_geri_al.setToolTip(t("tip.undo"))
         if hasattr(self, "btn_temizle"):
@@ -1000,6 +1077,8 @@ class ArkaPlanNotDonusturucu:
             self.lbl_opaklik_ikon.setToolTip(t("tip.opacity"))
         if hasattr(self, "lbl_opaklik"):
             self.lbl_opaklik.setToolTip(t("tip.opacity"))
+        if hasattr(self, "lbl_hold_to_draw"):
+            self.lbl_hold_to_draw.setText(t("status.hold_to_draw"))
         if hasattr(self, "btn_sure"):
             self.btn_sure.setToolTip(t("tip.delay"))
         if hasattr(self, "btn_cikis"):
@@ -1146,6 +1225,7 @@ class ArkaPlanNotDonusturucu:
         if bubble is not None:
             bubble.hide()
         self.yazma_modu_aktif = True
+        self._hold_timer_durumu(True)
         self.cizim_yapildi = False
         self.pencere_boyutunu_guncelle()
         self.ekrani_temizle(yedekle=False)
@@ -1162,6 +1242,7 @@ class ArkaPlanNotDonusturucu:
     def yazma_modunu_kapat(self):
         self.katli_mi = False
         self.yazma_modu_aktif = False
+        self._hold_timer_durumu(False)
         self._tiklama_gecirgen_guncelle(False)
         bubble = getattr(self, "floating_bubble", None)
         if bubble is not None:
@@ -1302,7 +1383,7 @@ class ArkaPlanNotDonusturucu:
             return
         self._closing = True
         logger.info("InkScribe Pro kapatılıyor...")
-        for timer_name in ("_debounce_timer", "_toast_timer"):
+        for timer_name in ("_debounce_timer", "_toast_timer", "hold_timer"):
             timer = getattr(self, timer_name, None)
             if timer is not None:
                 try:
@@ -1683,6 +1764,114 @@ class ArkaPlanNotDonusturucu:
         else:
             self.tetikle_donusturme()
 
+    def _aktif_hedef_pencere_basligi(self):
+        if not user32:
+            return ""
+        hwnd = getattr(self, "son_hedef_hwnd", None)
+        if hwnd:
+            try:
+                if not user32.IsWindow(int(hwnd)):
+                    hwnd = None
+            except Exception:
+                hwnd = None
+        if not hwnd:
+            try:
+                cur_hwnd = user32.GetForegroundWindow()
+                my_hwnd = int(self.window.winId()) if getattr(self, "window", None) is not None else None
+                if cur_hwnd and cur_hwnd != my_hwnd:
+                    hwnd = cur_hwnd
+            except Exception:
+                hwnd = None
+        if not hwnd:
+            return ""
+        try:
+            length = int(user32.GetWindowTextLengthW(int(hwnd)))
+            if length <= 0:
+                return ""
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(int(hwnd), buf, length + 1)
+            return buf.value.strip()
+        except Exception:
+            return ""
+
+    def _harici_ekler_dizini_ve_goreceli_kok(self):
+        raw = str(getattr(self.config, "attachments_dir", "") or "").strip()
+        base_dir = getattr(self.config, "notes_dir", None) or self.storage.defterler_dizini
+        if raw:
+            if os.path.isabs(raw):
+                hedef_dizin = os.path.abspath(raw)
+                rel_prefix = os.path.basename(os.path.normpath(hedef_dizin)) or "attachments"
+            else:
+                hedef_dizin = os.path.abspath(os.path.join(base_dir, raw))
+                rel_prefix = raw.replace("\\", "/").strip("/") or "attachments"
+        else:
+            hedef_dizin = os.path.join(base_dir, "attachments")
+            rel_prefix = "attachments"
+        return hedef_dizin, rel_prefix
+
+    def eskiz_olarak_kaydet(self):
+        """Save current strokes as a tightly cropped PNG and insert a portable Markdown link."""
+        self._debounce_iptal()
+        if not self.cizim_yapildi or not self.tum_stroke_noktalari:
+            self.alt_cubuk_gecici_mesaj(t("toast.sketch_empty"), sure=2.0)
+            return
+
+        basinc_aktif = bool(getattr(self.config, "basinc_duyarliligi_aktif", True))
+        img = render_cropped_strokes_to_pil(
+            self.tum_stroke_noktalari,
+            padding=16,
+            base_width=3.0,
+            pressure_enabled=basinc_aktif,
+            supersample=2,
+        )
+        if img is None:
+            self.alt_cubuk_gecici_mesaj(t("toast.sketch_empty"), sure=2.0)
+            return
+
+        hedef = getattr(self, "cikis_hedefi", "cift")
+        yaz_ekrana = hedef in ("cift", "ekran")
+        kaydet_txt = hedef in ("cift", "txt")
+        ts = time.strftime("%Y%m%d_%H%M%S")
+        kaydedilen_ad = ""
+
+        try:
+            if kaydet_txt:
+                not_dosyasi = self.storage.aktif_defter_dosyasi
+                not_dizini = os.path.dirname(not_dosyasi)
+                baslik = en_yakin_basligi_bul(not_dosyasi, varsayilan_ad=self.storage.aktif_defter_adi)
+                kok_ad = eskiz_dosya_adi_temizle(baslik, max_uzunluk=50, varsayilan="eskiz")
+                yerel_png_yolu, yerel_dosya_adi = benzersiz_png_yolu_uret(not_dizini, kok_ad, zaman_damgasi=ts)
+                img.save(yerel_png_yolu, format="PNG")
+                yerel_md = goreceli_markdown_baglantisi_olustur(baslik, yerel_png_yolu, not_dizini)
+                self.storage.eskiz_kaydet(yerel_md)
+                kaydedilen_ad = yerel_dosya_adi
+
+            if yaz_ekrana:
+                pencere_basligi = self._aktif_hedef_pencere_basligi()
+                harici_kok = eskiz_dosya_adi_temizle(pencere_basligi or "eskiz", max_uzunluk=50, varsayilan="eskiz")
+                ekler_dizini, rel_prefix = self._harici_ekler_dizini_ve_goreceli_kok()
+                harici_png_yolu, harici_dosya_adi = benzersiz_png_yolu_uret(ekler_dizini, harici_kok, zaman_damgasi=ts)
+                img.save(harici_png_yolu, format="PNG")
+                harici_md = goreceli_markdown_baglantisi_olustur(
+                    pencere_basligi or harici_kok,
+                    harici_png_yolu,
+                    ekler_dizini,
+                    rel_yol_override=f"{rel_prefix}/{harici_dosya_adi}",
+                )
+                threading.Thread(
+                    target=self._arka_planda_yaz_karakterleri,
+                    args=(harici_md + "\n",),
+                    daemon=True,
+                ).start()
+                if not kaydedilen_ad:
+                    kaydedilen_ad = harici_dosya_adi
+
+            self.ekrani_temizle(yedekle=True)
+            self.alt_cubuk_gecici_mesaj(t("toast.sketch_saved", name=kaydedilen_ad), sure=2.5)
+        except Exception as exc:
+            logger.error("[Eskiz Kayıt Hatası]: %s", exc)
+            self.alt_cubuk_gecici_mesaj(t("toast.sketch_error"), sure=3.0)
+
     def tetikle_donusturme(self):
         self._debounce_iptal()
         if not self.cizim_yapildi or not self.tum_stroke_noktalari:
@@ -1858,9 +2047,6 @@ class ArkaPlanNotDonusturucu:
 
     def _arka_planda_ctrl_z_bas(self):
         logger.info("[Undo] Global Ctrl+Z jesti devre dışı; başka uygulamaya tuş gönderilmedi.")
-
-    # Geriye dönük uyumluluk takma adı
-    panoya_ve_dosyaya_aktar = hedefe_ve_dosyaya_aktar
 
 
 def main():

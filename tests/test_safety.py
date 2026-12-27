@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from src.config import ConfigManager
 from src.input import InputInjector
-from src.safe_ui import SafeArkaPlanNotDonusturucu
+from src.ui import ArkaPlanNotDonusturucu
 from src.session import (
     StrokePoint,
     UndoManager,
@@ -64,10 +64,6 @@ class TestSafetyFixes(unittest.TestCase):
         style_arg = user32.SetWindowLongW.call_args.args[2]
         self.assertNotEqual(style_arg & 0x08000000, 0)
 
-    def test_safe_entry_point_uses_single_ui_implementation(self):
-        from src import ui
-        self.assertIs(SafeArkaPlanNotDonusturucu, ui.ArkaPlanNotDonusturucu)
-
     def test_keyring_module_missing_does_not_persist_plaintext_secret(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch("src.config.keyring", None):
@@ -80,7 +76,7 @@ class TestSafetyFixes(unittest.TestCase):
             self.assertEqual(cfg.keyring_status, "modul-yok")
 
     def test_startup_shows_visible_keyring_warning(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.config = MagicMock()
         app.config.onboarding_gosterildi = True
         app.config.notes_dir_fallback_olustu = False
@@ -97,7 +93,7 @@ class TestSafetyFixes(unittest.TestCase):
         qt_app = _ensure_qt_app()
         from src.ui import _UiBridge
 
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app._ui_bridge = _UiBridge()
         called = []
         app.run_on_ui(lambda: called.append("done"))
@@ -160,7 +156,7 @@ class TestSafetyFixes(unittest.TestCase):
             self.assertEqual((cfg2.pad_x, cfg2.pad_y, cfg2.pad_genislik, cfg2.pad_yukseklik), (120, 240, 950, 460))
 
     def test_undo_stack_keeps_multiple_snapshots_bounded(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.undo_yigin = []
         for i in range(25):
             app.undo_yigina_ekle(Image.new("RGB", (20, 20), "white"), [[StrokePoint(i, i, 0.7)]])
@@ -169,7 +165,7 @@ class TestSafetyFixes(unittest.TestCase):
     def test_undo_restores_vector_strokes_and_arms_debounce(self):
         pt1 = StrokePoint(4.0, 5.0, 0.8)
         pt2 = StrokePoint(12.0, 15.0, 0.9)
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.cizim_yapildi = True
         app.pad_genislik = 20
         app.pad_yukseklik = 20
@@ -196,7 +192,7 @@ class TestSafetyFixes(unittest.TestCase):
     def test_undo_with_active_strokes_pops_stroke_without_overwriting_snapshot(self):
         pt1 = StrokePoint(5.0, 5.0, 0.6)
         pt2 = StrokePoint(15.0, 15.0, 0.8)
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.cizim_yapildi = True
         app.pad_genislik = 40
         app.pad_yukseklik = 40
@@ -219,7 +215,7 @@ class TestSafetyFixes(unittest.TestCase):
         self.assertTrue(app.cizim_yapildi)
 
     def test_failed_recognition_preserves_strokes_in_undo_stack(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.isleniyor = True
         app.yazma_modu_aktif = True
         app.cizim_yapildi = False
@@ -241,7 +237,7 @@ class TestSafetyFixes(unittest.TestCase):
         self.assertIn("geri al", app.alt_cubuk_gecici_mesaj.call_args.args[0].lower())
 
     def test_background_crop_uses_copied_image_size_on_mode_switch(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.tam_ekran_mi = False
         app.pad_genislik = 880
         app.pad_yukseklik = 420
@@ -295,7 +291,7 @@ class TestSafetyFixes(unittest.TestCase):
         self.assertIn("".join(events), ("AAAABBBB", "BBBBAAAA"))
 
     def test_ai_consent_defaults_to_no_and_denial_keeps_ai_off(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.window = None
         app.config = MagicMock()
         app.config.ai_onay_verildi = False
@@ -310,7 +306,7 @@ class TestSafetyFixes(unittest.TestCase):
         app.config.kaydet.assert_called_once()
 
     def test_shutdown_stops_resources_and_closes_qt_without_hard_exit(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.tray = MagicMock()
         app.hotkey_listener = MagicMock()
         app.window = MagicMock()
@@ -327,7 +323,7 @@ class TestSafetyFixes(unittest.TestCase):
         self.assertTrue(app._closing)
 
     def test_pending_strokes_are_rescaled_preserving_pressure(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.tum_stroke_noktalari = [[StrokePoint(10.0, 20.0, 0.82)]]
         app.aktif_noktalar = []
         app._olcekle_noktalari((100, 100), (200, 300))
@@ -390,18 +386,18 @@ class TestSafetyFixes(unittest.TestCase):
                 keyring_mock.set_password.assert_called()
 
     def test_blank_canvas_global_undo_is_disabled(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
-        with patch("src.safe_ui.ui.logger") as logger:
+        app = object.__new__(ArkaPlanNotDonusturucu)
+        with patch("src.ui.logger") as logger:
             app._arka_planda_ctrl_z_bas()
         logger.info.assert_called_once()
 
     def test_target_input_requires_confirmed_foreground_window(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.son_hedef_hwnd = 123
         user32 = MagicMock()
         user32.IsWindow.return_value = True
         user32.GetForegroundWindow.side_effect = [456, 123]
-        with patch("src.safe_ui.ui.user32", user32):
+        with patch("src.ui.user32", user32):
             self.assertTrue(app._hedef_pencereyi_etkinlestir())
         user32.SetForegroundWindow.assert_called_once_with(123)
 
@@ -414,8 +410,8 @@ class TestSafetyFixes(unittest.TestCase):
             self.assertEqual(manager.son_satirlari_oku(2), ["new one", "new two"])
             self.assertEqual(manager.son_satirlari_oku(0), [])
 
-    def test_panoya_ve_dosyaya_aktar_types_without_touching_clipboard(self):
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+    def test_hedefe_ve_dosyaya_aktar_types_without_touching_clipboard(self):
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.cikis_hedefi = "cift"
         app.otomatik_yapistir = True
         app.otomatik_enter = False
@@ -424,8 +420,8 @@ class TestSafetyFixes(unittest.TestCase):
         app.yazma_modu_aktif = False
         app.storage = MagicMock()
         app._debounce_kur = MagicMock()
-        with patch("src.safe_ui.threading.Thread") as mock_thread:
-            app.panoya_ve_dosyaya_aktar("Test Notu")
+        with patch("src.ui.threading.Thread") as mock_thread:
+            app.hedefe_ve_dosyaya_aktar("Test Notu")
         app.storage.metin_kaydet.assert_called_once_with("Test Notu")
         app.storage.yeni_satir_ekle.assert_called_once()
         mock_thread.assert_called_once_with(
@@ -450,7 +446,7 @@ class TestSafetyFixes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with patch("src.ui.APP_DIR", tmp), patch("src.ui.keyboard", None), patch("src.ui.user32", None):
                 with patch("src.tray.QSystemTrayIcon.isSystemTrayAvailable", return_value=True):
-                    controller = SafeArkaPlanNotDonusturucu(qt_app=qt_app)
+                    controller = ArkaPlanNotDonusturucu(qt_app=qt_app)
                     try:
                         controller.yazma_modunu_ac()
                         controller.toggle_tam_ekran()
@@ -487,7 +483,7 @@ class TestSafetyFixes(unittest.TestCase):
         self.assertEqual(injector.son_hata, "uipi_admin")
         keyboard.Controller.assert_not_called()
 
-        app = object.__new__(SafeArkaPlanNotDonusturucu)
+        app = object.__new__(ArkaPlanNotDonusturucu)
         app.input_injector = injector
         app.son_hedef_hwnd = 999
         app.alt_cubuk_gecici_mesaj = MagicMock()
